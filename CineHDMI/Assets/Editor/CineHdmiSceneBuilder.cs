@@ -39,7 +39,7 @@ namespace CineHDMI.Editor
         private const string RelightingMatPath = "Assets/Materials/AmbilightRelightingMat.mat";
         private const string RegularFontPath = "Assets/Fonts/Inter-Regular.ttf";
         private const string BoldFontPath = "Assets/Fonts/Roboto-Bold.ttf";
-        private const string ApkOutputPath = "Builds/CineHDMI-v1.0.1.apk";
+        private const string ApkOutputPath = "Builds/CineHDMI-v1.0.2.apk";
 
         [MenuItem("CineHDMI/Setup Project & Build Scene")]
         public static void SetupAndBuildScene()
@@ -111,8 +111,8 @@ namespace CineHDMI.Editor
             PlayerSettings.companyName = "Iman Saraei";
             PlayerSettings.productName = "CineHDMI";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.cinehdmi.app");
-            PlayerSettings.bundleVersion = "1.0.1";
-            PlayerSettings.Android.bundleVersionCode = 6;
+            PlayerSettings.bundleVersion = "1.0.2";
+            PlayerSettings.Android.bundleVersionCode = 7;
 
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);

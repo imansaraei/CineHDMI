@@ -38,8 +38,8 @@ Shader "CineHDMI/AmbilightRoomRelight"
             CBUFFER_END
 
             // Updated from RelightingController with zero URP light-loop/shadow overhead
-            float4 _AmbilightPosRange[6]; // xyz = world position, w = range
-            half4 _AmbilightColor[6];     // rgb = smoothed color * intensity
+            float4 _AmbilightPosRange[10]; // xyz = world position, w = range
+            half4 _AmbilightColor[10];     // rgb = smoothed color * intensity
 
             struct Attributes
             {
@@ -81,7 +81,7 @@ Shader "CineHDMI/AmbilightRoomRelight"
                 half3 lightSum = half3(0.0h, 0.0h, 0.0h);
 
                 UNITY_UNROLL
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < 10; i++)
                 {
                     float4 pr = _AmbilightPosRange[i];
                     float invRange = rcp(max(pr.w, 0.1));
@@ -89,7 +89,7 @@ Shader "CineHDMI/AmbilightRoomRelight"
                     float distSq = dot(toLight, toLight);
                     float rangeRatio = distSq * (invRange * invRange);
                     float smoothWin = saturate(1.0 - rangeRatio * rangeRatio);
-                    half atten = (half)((smoothWin * smoothWin) / (distSq + 0.35));
+                    half atten = (half)((smoothWin * smoothWin) / (distSq + 0.28));
 
                     float invDist = rsqrt(max(distSq, 1e-4));
                     half ndotl = saturate(dot(N, (half3)(toLight * invDist)));

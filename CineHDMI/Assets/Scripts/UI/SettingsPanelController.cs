@@ -20,6 +20,7 @@ namespace CineHDMI.UI
         private const float PanelTargetScale = 0.00042f; // ~62 cm x 48 cm
         private const float PanelSpawnDistance = 0.74f;
         private const float PanelSpawnYOffset = -0.05f;
+        private const float MidPinchHoldSeconds = 0.25f;
         private const float ToggleCooldownSeconds = 0.45f;
         private const float OpenAnimDuration = 0.14f;
 
@@ -52,6 +53,7 @@ namespace CineHDMI.UI
         private bool _built;
         private bool _suppressCallbacks;
         private int _activeTab;
+        private float _midPinchTimer;
         private float _nextAllowedToggleTime;
         private float _nextStatusRefresh;
         private float _openAnimProgress = 1f;
@@ -210,15 +212,34 @@ namespace CineHDMI.UI
 
             OVRInput.Controller active = OVRInput.GetActiveController();
             bool hasController = (active & (OVRInput.Controller.RTouch | OVRInput.Controller.LTouch | OVRInput.Controller.Touch)) != 0;
-            if (!hasController) return;
-
-            bool wallSnapActive = screenPlacement != null && screenPlacement.IsWallSnapModeActive;
-            // Right controller [B] or Left controller [Y] toggles menu (when not canceling wall snap with [B])
-            bool toggleB = !wallSnapActive && OVRInput.GetDown(OVRInput.Button.Two);
-            bool toggleY = OVRInput.GetDown(OVRInput.Button.Four);
-            if (toggleB || toggleY)
+            if (hasController)
             {
-                TogglePanel();
+                bool wallSnapActive = screenPlacement != null && screenPlacement.IsWallSnapModeActive;
+                // Right controller [B] or Left controller [Y] toggles menu (when not canceling wall snap with [B])
+                bool toggleB = !wallSnapActive && OVRInput.GetDown(OVRInput.Button.Two);
+                bool toggleY = OVRInput.GetDown(OVRInput.Button.Four);
+                if (toggleB || toggleY)
+                {
+                    TogglePanel();
+                    return;
+                }
+            }
+
+            // Left hand middle-finger hold pinch (0.25s) toggles the Controls Menu without controllers
+            OVRHand leftHand = xrUiPointer != null ? xrUiPointer.LeftHand : null;
+            if (leftHand != null && leftHand.IsTracked && !leftHand.IsSystemGestureInProgress &&
+                leftHand.GetFingerIsPinching(OVRHand.HandFinger.Middle))
+            {
+                _midPinchTimer += Time.unscaledDeltaTime;
+                if (_midPinchTimer >= MidPinchHoldSeconds)
+                {
+                    _midPinchTimer = 0f;
+                    TogglePanel();
+                }
+            }
+            else
+            {
+                _midPinchTimer = 0f;
             }
         }
 
@@ -368,7 +389,7 @@ namespace CineHDMI.UI
                 screenPlacement?.RecenterInFrontOfUser(savePose: true);
             }, out _);
 
-            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.1", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
+            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.2", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
 
             SelectTab(0);
             SyncFromSettings();
@@ -487,7 +508,7 @@ namespace CineHDMI.UI
         {
             RectTransform card = MakeSlicedBox(panelRect, "AmbilightTabCard", 40f, -252f, 1400f, 724f, UiSkinGenerator.CardSprite, ColCard);
             MakeText(card, "AmbTitle", 36f, -24f, 640f, 44f, "PHILIPS AMBILIGHT ROOM RELIGHTING", 24, boldFont, ColAccent, TextAnchor.MiddleLeft);
-            _ambStatusText = MakeText(card, "AmbStatus", 700f, -24f, 664f, 44f, "Active · 6 Zones", 22, boldFont, ColTextMuted, TextAnchor.MiddleRight);
+            _ambStatusText = MakeText(card, "AmbStatus", 700f, -24f, 664f, 44f, "Active · 10 Zones", 22, boldFont, ColTextMuted, TextAnchor.MiddleRight);
 
             // Row 1: Main toggle + quick room dimming presets
             _btnAmbToggle = MakeDotToggleButton(card, "AmbToggleBtn", 36f, -86f, 428f, 88f, "Ambilight: ON", ColGreen, () =>
@@ -540,15 +561,15 @@ namespace CineHDMI.UI
                 settingsStore.NotifyChanged();
             }, out _ambRoomBrightValueText);
 
-            // Row 4: Live 6-zone edge color swatch preview
+            // Row 4: Live 10-zone edge color swatch preview
             MakeText(card, "AmbSwatchTitle", 36f, -526f, 640f, 34f, "LIVE EDGE COLORS", 19, boldFont, ColTextMuted, TextAnchor.MiddleLeft);
-            string[] zoneLabels = { "TL", "TR", "LEFT", "RIGHT", "BL", "BR" };
+            string[] zoneLabels = { "TL1", "TL2", "TR1", "TR2", "L", "R", "BL1", "BL2", "BR1", "BR2" };
             for (int i = 0; i < AmbilightSampler.ZoneCount; i++)
             {
-                float sx = 36f + i * 224f;
-                RectTransform sw = MakeSlicedBox(card, $"AmbSwatch_{zoneLabels[i]}", sx, -574f, 206f, 96f, UiSkinGenerator.CardSprite, new Color(0.12f, 0.15f, 0.22f, 1f));
+                float sx = 36f + i * 133.5f;
+                RectTransform sw = MakeSlicedBox(card, $"AmbSwatch_{zoneLabels[i]}", sx, -574f, 124f, 92f, UiSkinGenerator.CardSprite, new Color(0.12f, 0.15f, 0.22f, 1f));
                 _ambSwatches[i] = sw.GetComponent<Image>();
-                MakeText(sw, "Lbl", 0f, 0f, 206f, 96f, zoneLabels[i], 22, boldFont, new Color(1f, 1f, 1f, 0.88f), TextAnchor.MiddleCenter);
+                MakeText(sw, "Lbl", 0f, 0f, 124f, 92f, zoneLabels[i], 20, boldFont, new Color(1f, 1f, 1f, 0.92f), TextAnchor.MiddleCenter);
             }
 
             return card.gameObject;

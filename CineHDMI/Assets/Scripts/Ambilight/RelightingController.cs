@@ -17,7 +17,9 @@ namespace CineHDMI.Ambilight
         private static readonly int ColorArrayId = Shader.PropertyToID("_AmbilightColor");
         private static readonly string[] LightNames =
         {
-            "Ambilight_TL", "Ambilight_TR", "Ambilight_L", "Ambilight_R", "Ambilight_BL", "Ambilight_BR"
+            "Ambilight_TL1", "Ambilight_TL2", "Ambilight_TR1", "Ambilight_TR2",
+            "Ambilight_L", "Ambilight_R",
+            "Ambilight_BL1", "Ambilight_BL2", "Ambilight_BR1", "Ambilight_BR2"
         };
 
         [SerializeField] private EffectMesh effectMesh;
@@ -44,7 +46,7 @@ namespace CineHDMI.Ambilight
                     return "No Room Scan";
                 if (effectMesh != null && effectMesh.EffectMeshObjects.Count == 0)
                     return "Waiting for Room Mesh...";
-                return "Active · 6 Zones";
+                return "Active · 10 Zones";
             }
         }
 
@@ -117,12 +119,16 @@ namespace CineHDMI.Ambilight
             // onto the wall behind the TV AND nearby ceiling, floor, and side walls.
             const float zForward = -0.22f;
 
-            _lights[0].transform.localPosition = new Vector3(-halfW * 0.58f,  halfH + 0.06f, zForward); // TL
-            _lights[1].transform.localPosition = new Vector3( halfW * 0.58f,  halfH + 0.06f, zForward); // TR
-            _lights[2].transform.localPosition = new Vector3(-(halfW + 0.08f), 0f,           zForward); // L
-            _lights[3].transform.localPosition = new Vector3(  halfW + 0.08f,  0f,           zForward); // R
-            _lights[4].transform.localPosition = new Vector3(-halfW * 0.58f, -(halfH + 0.06f), zForward); // BL
-            _lights[5].transform.localPosition = new Vector3( halfW * 0.58f, -(halfH + 0.06f), zForward); // BR
+            _lights[0].transform.localPosition = new Vector3(-halfW * 0.75f,   halfH + 0.06f,  zForward); // TL1
+            _lights[1].transform.localPosition = new Vector3(-halfW * 0.25f,   halfH + 0.06f,  zForward); // TL2
+            _lights[2].transform.localPosition = new Vector3( halfW * 0.25f,   halfH + 0.06f,  zForward); // TR1
+            _lights[3].transform.localPosition = new Vector3( halfW * 0.75f,   halfH + 0.06f,  zForward); // TR2
+            _lights[4].transform.localPosition = new Vector3(-(halfW + 0.08f), 0f,             zForward); // L
+            _lights[5].transform.localPosition = new Vector3(  halfW + 0.08f,  0f,             zForward); // R
+            _lights[6].transform.localPosition = new Vector3(-halfW * 0.75f, -(halfH + 0.06f), zForward); // BL1
+            _lights[7].transform.localPosition = new Vector3(-halfW * 0.25f, -(halfH + 0.06f), zForward); // BL2
+            _lights[8].transform.localPosition = new Vector3( halfW * 0.25f, -(halfH + 0.06f), zForward); // BR1
+            _lights[9].transform.localPosition = new Vector3( halfW * 0.75f, -(halfH + 0.06f), zForward); // BR2
         }
 
         private void Update()
@@ -153,7 +159,8 @@ namespace CineHDMI.Ambilight
             // Low smoothing = snappy game sync; high smoothing = dreamy cinema glow
             float rate = Mathf.Lerp(22f, 2.5f, s.ambilightSmoothing);
             float t = 1f - Mathf.Exp(-rate * Time.unscaledDeltaTime);
-            float intensity = s.ambilightIntensity * 2.2f;
+            // Scaled so total room brightness with 10 zones matches the balanced 6-zone level
+            float intensity = s.ambilightIntensity * 1.45f;
             float range = s.ambilightRange;
 
             for (int i = 0; i < AmbilightSampler.ZoneCount; i++)

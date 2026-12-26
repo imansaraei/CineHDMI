@@ -9,11 +9,11 @@ namespace CineHDMI.Ambilight
     /// <summary>
     /// Samples screen border colors asynchronously at ~25 Hz using a tiny 16x9 downsampled
     /// RenderTexture blit + AsyncGPUReadback (strictly zero synchronous Texture2D.ReadPixels).
-    /// Produces 6 edge zone colors: TL, TR, Left, Right, BL, BR.
+    /// Produces 10 edge zone colors: TL1, TL2, TR1, TR2, L, R, BL1, BL2, BR1, BR2.
     /// </summary>
     public sealed class AmbilightSampler : MonoBehaviour
     {
-        public const int ZoneCount = 6;
+        public const int ZoneCount = 10;
         private const int SampleWidth = 16;
         private const int SampleHeight = 9;
         private const float SampleInterval = 0.04f; // 25 Hz
@@ -115,18 +115,22 @@ namespace CineHDMI.Ambilight
             bool flipY = settingsStore != null && settingsStore.Current.userFlipY;
 
             // Unity bottom-left origin: y=0 bottom, y=8 top (flipped if user toggled Flip Y)
-            _targetColors[0] = AverageZone(pixels, 0, 7, 7, 8, flipY);    // Top-Left
-            _targetColors[1] = AverageZone(pixels, 8, 15, 7, 8, flipY);   // Top-Right
-            _targetColors[2] = AverageZone(pixels, 0, 2, 1, 7, flipY);    // Left
-            _targetColors[3] = AverageZone(pixels, 13, 15, 1, 7, flipY);  // Right
-            _targetColors[4] = AverageZone(pixels, 0, 7, 0, 1, flipY);    // Bottom-Left
-            _targetColors[5] = AverageZone(pixels, 8, 15, 0, 1, flipY);   // Bottom-Right
+            _targetColors[0] = AverageZone(pixels, 0, 3, 7, 8, flipY);    // TL1
+            _targetColors[1] = AverageZone(pixels, 4, 7, 7, 8, flipY);    // TL2
+            _targetColors[2] = AverageZone(pixels, 8, 11, 7, 8, flipY);   // TR1
+            _targetColors[3] = AverageZone(pixels, 12, 15, 7, 8, flipY);  // TR2
+            _targetColors[4] = AverageZone(pixels, 0, 2, 2, 6, flipY);    // L
+            _targetColors[5] = AverageZone(pixels, 13, 15, 2, 6, flipY);  // R
+            _targetColors[6] = AverageZone(pixels, 0, 3, 0, 1, flipY);    // BL1
+            _targetColors[7] = AverageZone(pixels, 4, 7, 0, 1, flipY);    // BL2
+            _targetColors[8] = AverageZone(pixels, 8, 11, 0, 1, flipY);   // BR1
+            _targetColors[9] = AverageZone(pixels, 12, 15, 0, 1, flipY);  // BR2
 
             HasSample = true;
             if (!_loggedFirstSample)
             {
                 _loggedFirstSample = true;
-                Debug.Log($"[AmbilightSampler] First AsyncGPUReadback succeeded (16x9, TL={_targetColors[0]}, TR={_targetColors[1]})");
+                Debug.Log($"[AmbilightSampler] First AsyncGPUReadback succeeded (16x9, 10 zones, TL1={_targetColors[0]}, TR2={_targetColors[3]})");
             }
 
             _samplesThisWindow++;
