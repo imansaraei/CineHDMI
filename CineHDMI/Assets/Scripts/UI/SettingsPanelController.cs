@@ -11,8 +11,8 @@ namespace CineHDMI.UI
     /// <summary>
     /// Modern tabbed Horizon-style floating Spatial Glass Control Panel at 2x DPI.
     /// Tabs: Screen | Occlusion | Ambilight | Display.
-    /// Toggled by Controller B/Y or Left Hand Middle-Finger brief hold (0.22-0.85s);
-    /// long hold toggles Hand Pointer on/off.
+    /// Toggled by Controller B/Y or Left Hand Middle-Finger Pinch (0.25s hold);
+    /// Right Hand Middle-Finger long hold (0.55s) toggles Hand Pointer on/off.
     /// </summary>
     public sealed class SettingsPanelController : MonoBehaviour
     {
@@ -21,8 +21,7 @@ namespace CineHDMI.UI
         private const float PanelTargetScale = 0.00042f; // ~62 cm x 48 cm
         private const float PanelSpawnDistance = 0.74f;
         private const float PanelSpawnYOffset = -0.05f;
-        private const float MidPinchMenuHoldSeconds = 0.22f;
-        private const float LeftMidPinchPointerHoldSeconds = 0.85f;
+        private const float MidPinchMenuHoldSeconds = 0.25f;
         private const float RightMidPinchPointerHoldSeconds = 0.55f;
         private const float ToggleCooldownSeconds = 0.45f;
         private const float OpenAnimDuration = 0.14f;
@@ -57,7 +56,7 @@ namespace CineHDMI.UI
         private bool _suppressCallbacks;
         private int _activeTab;
         private float _leftMidPinchTimer;
-        private bool _leftMidLongFired;
+        private bool _leftMidFired;
         private float _rightMidPinchTimer;
         private bool _rightMidLongFired;
         private float _nextAllowedToggleTime;
@@ -250,30 +249,23 @@ namespace CineHDMI.UI
                 }
             }
 
-            // Left hand middle-finger pinch: brief hold (0.22-0.85s) released = Menu toggle;
-            // long hold (>=0.85s) = Hand Pointer toggle.
+            // Left hand middle-finger hold pinch (0.25s) toggles the Controls Menu without controllers
             OVRHand leftHand = xrUiPointer != null ? xrUiPointer.LeftHand : null;
             if (leftHand != null && leftHand.IsTracked && !leftHand.IsSystemGestureInProgress &&
                 leftHand.GetFingerIsPinching(OVRHand.HandFinger.Middle))
             {
                 _leftMidPinchTimer += Time.unscaledDeltaTime;
-                if (!_leftMidLongFired && _leftMidPinchTimer >= LeftMidPinchPointerHoldSeconds)
+                if (!_leftMidFired && _leftMidPinchTimer >= MidPinchMenuHoldSeconds)
                 {
-                    _leftMidLongFired = true;
-                    ToggleHandPointer();
+                    _leftMidFired = true;
+                    TogglePanel();
                     return;
                 }
             }
             else
             {
-                if (!_leftMidLongFired && _leftMidPinchTimer >= MidPinchMenuHoldSeconds)
-                {
-                    _leftMidPinchTimer = 0f;
-                    TogglePanel();
-                    return;
-                }
                 _leftMidPinchTimer = 0f;
-                _leftMidLongFired = false;
+                _leftMidFired = false;
             }
 
             // Right hand middle-finger long hold (>=0.55s) = Hand Pointer toggle.
@@ -309,7 +301,7 @@ namespace CineHDMI.UI
             }
             screenPlacement?.ShowDockNotice(next
                 ? "Hand Pointer: ON"
-                : "Hand Pointer: OFF · Hold middle pinch to enable");
+                : "Hand Pointer: OFF · Hold right middle pinch to enable");
         }
 
         public void TogglePanel()
@@ -458,7 +450,7 @@ namespace CineHDMI.UI
                 screenPlacement?.RecenterInFrontOfUser(savePose: true);
             }, out _);
 
-            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.3", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
+            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.4", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
 
             SelectTab(0);
             SyncFromSettings();
