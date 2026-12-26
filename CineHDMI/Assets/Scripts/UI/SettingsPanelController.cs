@@ -11,7 +11,8 @@ namespace CineHDMI.UI
     /// <summary>
     /// Modern tabbed Horizon-style floating Spatial Glass Control Panel at 2x DPI.
     /// Tabs: Screen | Occlusion | Ambilight | Display.
-    /// Toggled by Controller Y / Left Menu or Left Hand Middle-Finger Pinch (0.25s hold).
+    /// Toggled by Controller B/Y or Left Hand Middle-Finger brief hold (0.22-0.85s);
+    /// long hold toggles Hand Pointer on/off.
     /// </summary>
     public sealed class SettingsPanelController : MonoBehaviour
     {
@@ -20,7 +21,9 @@ namespace CineHDMI.UI
         private const float PanelTargetScale = 0.00042f; // ~62 cm x 48 cm
         private const float PanelSpawnDistance = 0.74f;
         private const float PanelSpawnYOffset = -0.05f;
-        private const float MidPinchHoldSeconds = 0.25f;
+        private const float MidPinchMenuHoldSeconds = 0.22f;
+        private const float LeftMidPinchPointerHoldSeconds = 0.85f;
+        private const float RightMidPinchPointerHoldSeconds = 0.55f;
         private const float ToggleCooldownSeconds = 0.45f;
         private const float OpenAnimDuration = 0.14f;
 
@@ -53,7 +56,10 @@ namespace CineHDMI.UI
         private bool _built;
         private bool _suppressCallbacks;
         private int _activeTab;
-        private float _midPinchTimer;
+        private float _leftMidPinchTimer;
+        private bool _leftMidLongFired;
+        private float _rightMidPinchTimer;
+        private bool _rightMidLongFired;
         private float _nextAllowedToggleTime;
         private float _nextStatusRefresh;
         private float _openAnimProgress = 1f;
@@ -112,6 +118,11 @@ namespace CineHDMI.UI
         private Button _btnAmbToggle;
         private Text _txtAmbToggle;
         private Image _dotAmbToggle;
+        private Button _btnAmbPerSide;
+        private Text _txtAmbPerSide;
+        private Image _dotAmbPerSide;
+        private GameObject _ambLinkedContainer;
+        private GameObject _ambPerSideContainer;
         private Slider _ambIntensitySlider;
         private Text _ambIntensityValueText;
         private Slider _ambRangeSlider;
@@ -120,6 +131,20 @@ namespace CineHDMI.UI
         private Text _ambSmoothingValueText;
         private Slider _ambRoomBrightSlider;
         private Text _ambRoomBrightValueText;
+        private Slider _ambPerSideIntensitySlider;
+        private Text _ambPerSideIntensityValueText;
+        private Slider _ambPerSideSmoothingSlider;
+        private Text _ambPerSideSmoothingValueText;
+        private Slider _ambPerSideRoomBrightSlider;
+        private Text _ambPerSideRoomBrightValueText;
+        private Slider _ambRangeLeftSlider;
+        private Text _ambRangeLeftValueText;
+        private Slider _ambRangeRightSlider;
+        private Text _ambRangeRightValueText;
+        private Slider _ambRangeTopSlider;
+        private Text _ambRangeTopValueText;
+        private Slider _ambRangeBottomSlider;
+        private Text _ambRangeBottomValueText;
         private readonly Image[] _ambSwatches = new Image[AmbilightSampler.ZoneCount];
 
         // Display tab refs
@@ -225,22 +250,66 @@ namespace CineHDMI.UI
                 }
             }
 
-            // Left hand middle-finger hold pinch (0.25s) toggles the Controls Menu without controllers
+            // Left hand middle-finger pinch: brief hold (0.22-0.85s) released = Menu toggle;
+            // long hold (>=0.85s) = Hand Pointer toggle.
             OVRHand leftHand = xrUiPointer != null ? xrUiPointer.LeftHand : null;
             if (leftHand != null && leftHand.IsTracked && !leftHand.IsSystemGestureInProgress &&
                 leftHand.GetFingerIsPinching(OVRHand.HandFinger.Middle))
             {
-                _midPinchTimer += Time.unscaledDeltaTime;
-                if (_midPinchTimer >= MidPinchHoldSeconds)
+                _leftMidPinchTimer += Time.unscaledDeltaTime;
+                if (!_leftMidLongFired && _leftMidPinchTimer >= LeftMidPinchPointerHoldSeconds)
                 {
-                    _midPinchTimer = 0f;
-                    TogglePanel();
+                    _leftMidLongFired = true;
+                    ToggleHandPointer();
+                    return;
                 }
             }
             else
             {
-                _midPinchTimer = 0f;
+                if (!_leftMidLongFired && _leftMidPinchTimer >= MidPinchMenuHoldSeconds)
+                {
+                    _leftMidPinchTimer = 0f;
+                    TogglePanel();
+                    return;
+                }
+                _leftMidPinchTimer = 0f;
+                _leftMidLongFired = false;
             }
+
+            // Right hand middle-finger long hold (>=0.55s) = Hand Pointer toggle.
+            OVRHand rightHand = xrUiPointer != null ? xrUiPointer.RightHand : null;
+            if (rightHand != null && rightHand.IsTracked && !rightHand.IsSystemGestureInProgress &&
+                rightHand.GetFingerIsPinching(OVRHand.HandFinger.Middle))
+            {
+                _rightMidPinchTimer += Time.unscaledDeltaTime;
+                if (!_rightMidLongFired && _rightMidPinchTimer >= RightMidPinchPointerHoldSeconds)
+                {
+                    _rightMidLongFired = true;
+                    ToggleHandPointer();
+                    return;
+                }
+            }
+            else
+            {
+                _rightMidPinchTimer = 0f;
+                _rightMidLongFired = false;
+            }
+        }
+
+        private void ToggleHandPointer()
+        {
+            if (xrUiPointer == null) return;
+            _nextAllowedToggleTime = Time.unscaledTime + ToggleCooldownSeconds;
+            bool next = !xrUiPointer.HandPointerEnabled;
+            xrUiPointer.SetHandPointerEnabled(next);
+            if (!next)
+            {
+                if (IsOpen) SetOpen(false);
+                screenPlacement?.CancelWallSnapMode();
+            }
+            screenPlacement?.ShowDockNotice(next
+                ? "Hand Pointer: ON"
+                : "Hand Pointer: OFF · Hold middle pinch to enable");
         }
 
         public void TogglePanel()
@@ -389,7 +458,7 @@ namespace CineHDMI.UI
                 screenPlacement?.RecenterInFrontOfUser(savePose: true);
             }, out _);
 
-            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.2", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
+            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.3", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
 
             SelectTab(0);
             SyncFromSettings();
@@ -510,64 +579,145 @@ namespace CineHDMI.UI
             MakeText(card, "AmbTitle", 36f, -24f, 640f, 44f, "PHILIPS AMBILIGHT ROOM RELIGHTING", 24, boldFont, ColAccent, TextAnchor.MiddleLeft);
             _ambStatusText = MakeText(card, "AmbStatus", 700f, -24f, 664f, 44f, "Active · 10 Zones", 22, boldFont, ColTextMuted, TextAnchor.MiddleRight);
 
-            // Row 1: Main toggle + quick room dimming presets
-            _btnAmbToggle = MakeDotToggleButton(card, "AmbToggleBtn", 36f, -86f, 428f, 88f, "Ambilight: ON", ColGreen, () =>
+            // Row 1: Main toggle + Per-Side toggle + quick room dimming presets
+            _btnAmbToggle = MakeDotToggleButton(card, "AmbToggleBtn", 36f, -80f, 316f, 76f, "Ambilight: ON", ColGreen, () =>
             {
                 if (settingsStore == null) return;
                 settingsStore.Current.ambilightEnabled = !settingsStore.Current.ambilightEnabled;
                 settingsStore.NotifyChanged(immediateSave: true);
             }, out _txtAmbToggle, out _dotAmbToggle);
 
-            MakePillButton(card, "AmbDimBtn", 486f, -86f, 428f, 88f, "Cinema Dim (35%)", ColBtn, () =>
+            _btnAmbPerSide = MakeDotToggleButton(card, "AmbPerSideBtn", 373f, -80f, 316f, 76f, "Per-Side: OFF", ColBtn, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.perSideAmbilightRange = !settingsStore.Current.perSideAmbilightRange;
+                settingsStore.NotifyChanged(immediateSave: true);
+                xrUiPointer?.RefreshInteractables();
+            }, out _txtAmbPerSide, out _dotAmbPerSide);
+
+            MakePillButton(card, "AmbDimBtn", 710f, -80f, 316f, 76f, "Cinema Dim", ColBtn, () =>
             {
                 if (settingsStore == null) return;
                 settingsStore.Current.passthroughBrightness = 0.35f;
                 settingsStore.NotifyChanged(immediateSave: true);
             }, out _);
 
-            MakePillButton(card, "AmbBrightBtn", 936f, -86f, 428f, 88f, "Bright Room (100%)", ColBtn, () =>
+            MakePillButton(card, "AmbBrightBtn", 1047f, -80f, 316f, 76f, "Bright Room", ColBtn, () =>
             {
                 if (settingsStore == null) return;
                 settingsStore.Current.passthroughBrightness = 1.0f;
                 settingsStore.NotifyChanged(immediateSave: true);
             }, out _);
 
-            // Row 2-3: 4 sliders in compact 2x2 grid
-            _ambIntensitySlider = MakeModernSlider(card, "AmbIntensity", 36f, -206f, 640f, "Glow Intensity", 0.0f, 3.0f, 1.25f, val =>
+            // Linked mode container (single shared throw distance)
+            var linkedGo = new GameObject("AmbLinkedContainer");
+            linkedGo.transform.SetParent(card, false);
+            var linkedRt = linkedGo.AddComponent<RectTransform>();
+            linkedRt.anchorMin = Vector2.zero;
+            linkedRt.anchorMax = Vector2.one;
+            linkedRt.offsetMin = Vector2.zero;
+            linkedRt.offsetMax = Vector2.zero;
+            _ambLinkedContainer = linkedGo;
+
+            _ambIntensitySlider = MakeModernSlider(linkedRt, "AmbIntensity", 36f, -186f, 640f, "Glow Intensity", 0.0f, 3.0f, 1.25f, val =>
             {
                 if (_suppressCallbacks || settingsStore == null) return;
                 settingsStore.Current.ambilightIntensity = val;
                 settingsStore.NotifyChanged();
             }, out _ambIntensityValueText);
 
-            _ambRangeSlider = MakeModernSlider(card, "AmbRange", 724f, -206f, 640f, "Light Range / Throw", 1.0f, 8.0f, 4.2f, val =>
+            _ambRangeSlider = MakeModernSlider(linkedRt, "AmbRange", 724f, -186f, 640f, "Light Range / Throw", 0.5f, 8.0f, 4.2f, val =>
             {
                 if (_suppressCallbacks || settingsStore == null) return;
                 settingsStore.Current.ambilightRange = val;
                 settingsStore.NotifyChanged();
             }, out _ambRangeValueText);
 
-            _ambSmoothingSlider = MakeModernSlider(card, "AmbSmooth", 36f, -356f, 640f, "Color Smoothing", 0.04f, 0.95f, 0.22f, val =>
+            _ambSmoothingSlider = MakeModernSlider(linkedRt, "AmbSmooth", 36f, -336f, 640f, "Color Smoothing", 0.04f, 0.95f, 0.22f, val =>
             {
                 if (_suppressCallbacks || settingsStore == null) return;
                 settingsStore.Current.ambilightSmoothing = val;
                 settingsStore.NotifyChanged();
             }, out _ambSmoothingValueText);
 
-            _ambRoomBrightSlider = MakeModernSlider(card, "AmbRoomBright", 724f, -356f, 640f, "Room Brightness", 0.1f, 1.0f, 1.0f, val =>
+            _ambRoomBrightSlider = MakeModernSlider(linkedRt, "AmbRoomBright", 724f, -336f, 640f, "Room Brightness", 0.1f, 1.0f, 1.0f, val =>
             {
                 if (_suppressCallbacks || settingsStore == null) return;
                 settingsStore.Current.passthroughBrightness = val;
                 settingsStore.NotifyChanged();
             }, out _ambRoomBrightValueText);
 
+            // Per-Side mode container (individual Left, Right, Top, Bottom throw distances)
+            var perSideGo = new GameObject("AmbPerSideContainer");
+            perSideGo.transform.SetParent(card, false);
+            var perSideRt = perSideGo.AddComponent<RectTransform>();
+            perSideRt.anchorMin = Vector2.zero;
+            perSideRt.anchorMax = Vector2.one;
+            perSideRt.offsetMin = Vector2.zero;
+            perSideRt.offsetMax = Vector2.zero;
+            _ambPerSideContainer = perSideGo;
+
+            // Row A: 3 compact sliders across 1328px
+            _ambPerSideIntensitySlider = MakeCompactSlider(perSideRt, "AmbPsIntensity", 36f, -172f, 420f, "Glow Intensity", 0.0f, 3.0f, 1.25f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightIntensity = val;
+                settingsStore.NotifyChanged();
+            }, out _ambPerSideIntensityValueText);
+
+            _ambPerSideSmoothingSlider = MakeCompactSlider(perSideRt, "AmbPsSmooth", 490f, -172f, 420f, "Color Smoothing", 0.04f, 0.95f, 0.22f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightSmoothing = val;
+                settingsStore.NotifyChanged();
+            }, out _ambPerSideSmoothingValueText);
+
+            _ambPerSideRoomBrightSlider = MakeCompactSlider(perSideRt, "AmbPsRoomBright", 944f, -172f, 420f, "Room Brightness", 0.1f, 1.0f, 1.0f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.passthroughBrightness = val;
+                settingsStore.NotifyChanged();
+            }, out _ambPerSideRoomBrightValueText);
+
+            // Row B: Left / Right throw
+            _ambRangeLeftSlider = MakeCompactSlider(perSideRt, "AmbRangeLeft", 36f, -288f, 640f, "Left Throw", 0.0f, 8.0f, 4.2f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightRangeLeft = val;
+                settingsStore.NotifyChanged();
+            }, out _ambRangeLeftValueText);
+
+            _ambRangeRightSlider = MakeCompactSlider(perSideRt, "AmbRangeRight", 724f, -288f, 640f, "Right Throw", 0.0f, 8.0f, 4.2f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightRangeRight = val;
+                settingsStore.NotifyChanged();
+            }, out _ambRangeRightValueText);
+
+            // Row C: Top / Bottom throw
+            _ambRangeTopSlider = MakeCompactSlider(perSideRt, "AmbRangeTop", 36f, -410f, 640f, "Top Throw", 0.0f, 8.0f, 4.2f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightRangeTop = val;
+                settingsStore.NotifyChanged();
+            }, out _ambRangeTopValueText);
+
+            _ambRangeBottomSlider = MakeCompactSlider(perSideRt, "AmbRangeBottom", 724f, -410f, 640f, "Bottom Throw", 0.0f, 8.0f, 4.2f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightRangeBottom = val;
+                settingsStore.NotifyChanged();
+            }, out _ambRangeBottomValueText);
+
+            _ambPerSideContainer.SetActive(false);
+
             // Row 4: Live 10-zone edge color swatch preview
-            MakeText(card, "AmbSwatchTitle", 36f, -526f, 640f, 34f, "LIVE EDGE COLORS", 19, boldFont, ColTextMuted, TextAnchor.MiddleLeft);
+            MakeText(card, "AmbSwatchTitle", 36f, -540f, 640f, 32f, "LIVE EDGE COLORS", 19, boldFont, ColTextMuted, TextAnchor.MiddleLeft);
             string[] zoneLabels = { "TL1", "TL2", "TR1", "TR2", "L", "R", "BL1", "BL2", "BR1", "BR2" };
             for (int i = 0; i < AmbilightSampler.ZoneCount; i++)
             {
                 float sx = 36f + i * 133.5f;
-                RectTransform sw = MakeSlicedBox(card, $"AmbSwatch_{zoneLabels[i]}", sx, -574f, 124f, 92f, UiSkinGenerator.CardSprite, new Color(0.12f, 0.15f, 0.22f, 1f));
+                RectTransform sw = MakeSlicedBox(card, $"AmbSwatch_{zoneLabels[i]}", sx, -582f, 124f, 92f, UiSkinGenerator.CardSprite, new Color(0.12f, 0.15f, 0.22f, 1f));
                 _ambSwatches[i] = sw.GetComponent<Image>();
                 MakeText(sw, "Lbl", 0f, 0f, 124f, 92f, zoneLabels[i], 20, boldFont, new Color(1f, 1f, 1f, 0.92f), TextAnchor.MiddleCenter);
             }
@@ -666,7 +816,41 @@ namespace CineHDMI.UI
             if (_ambRoomBrightSlider != null) _ambRoomBrightSlider.value = s.passthroughBrightness;
             if (_ambRoomBrightValueText != null) _ambRoomBrightValueText.text = $"{Mathf.RoundToInt(s.passthroughBrightness * 100f)}%";
 
+            if (_ambPerSideIntensitySlider != null) _ambPerSideIntensitySlider.value = s.ambilightIntensity;
+            if (_ambPerSideIntensityValueText != null) _ambPerSideIntensityValueText.text = $"{s.ambilightIntensity:F2}x";
+            if (_ambPerSideSmoothingSlider != null) _ambPerSideSmoothingSlider.value = s.ambilightSmoothing;
+            if (_ambPerSideSmoothingValueText != null) _ambPerSideSmoothingValueText.text = $"{Mathf.RoundToInt(s.ambilightSmoothing * 100f)}%";
+            if (_ambPerSideRoomBrightSlider != null) _ambPerSideRoomBrightSlider.value = s.passthroughBrightness;
+            if (_ambPerSideRoomBrightValueText != null) _ambPerSideRoomBrightValueText.text = $"{Mathf.RoundToInt(s.passthroughBrightness * 100f)}%";
+
+            if (_ambRangeLeftSlider != null) _ambRangeLeftSlider.value = s.ambilightRangeLeft;
+            if (_ambRangeLeftValueText != null) _ambRangeLeftValueText.text = s.ambilightRangeLeft < 0.05f ? "Off" : $"{s.ambilightRangeLeft:F1} m";
+            if (_ambRangeRightSlider != null) _ambRangeRightSlider.value = s.ambilightRangeRight;
+            if (_ambRangeRightValueText != null) _ambRangeRightValueText.text = s.ambilightRangeRight < 0.05f ? "Off" : $"{s.ambilightRangeRight:F1} m";
+            if (_ambRangeTopSlider != null) _ambRangeTopSlider.value = s.ambilightRangeTop;
+            if (_ambRangeTopValueText != null) _ambRangeTopValueText.text = s.ambilightRangeTop < 0.05f ? "Off" : $"{s.ambilightRangeTop:F1} m";
+            if (_ambRangeBottomSlider != null) _ambRangeBottomSlider.value = s.ambilightRangeBottom;
+            if (_ambRangeBottomValueText != null) _ambRangeBottomValueText.text = s.ambilightRangeBottom < 0.05f ? "Off" : $"{s.ambilightRangeBottom:F1} m";
+
+            bool containerStateChanged = false;
+            if (_ambLinkedContainer != null && _ambLinkedContainer.activeSelf == s.perSideAmbilightRange)
+            {
+                _ambLinkedContainer.SetActive(!s.perSideAmbilightRange);
+                containerStateChanged = true;
+            }
+            if (_ambPerSideContainer != null && _ambPerSideContainer.activeSelf != s.perSideAmbilightRange)
+            {
+                _ambPerSideContainer.SetActive(s.perSideAmbilightRange);
+                containerStateChanged = true;
+            }
+
             SetToggleVisual(_btnAmbToggle, _txtAmbToggle, _dotAmbToggle, s.ambilightEnabled ? "Ambilight: ON" : "Ambilight: OFF", s.ambilightEnabled ? ColGreen : ColBtn, s.ambilightEnabled);
+            SetToggleVisual(_btnAmbPerSide, _txtAmbPerSide, _dotAmbPerSide, s.perSideAmbilightRange ? "Per-Side: ON" : "Per-Side: OFF", s.perSideAmbilightRange ? ColAccent : ColBtn, s.perSideAmbilightRange);
+
+            if (containerStateChanged)
+            {
+                xrUiPointer?.RefreshInteractables();
+            }
 
             SetToggleVisual(_btnCurve, _txtCurve, _dotCurve, s.curvedScreen ? "Curved" : "Flat", s.curvedScreen ? ColAccent : ColBtn, s.curvedScreen);
             SetToggleVisual(_btnLock, _txtLock, _dotLock, s.lockScreen ? "Locked" : "Unlocked", s.lockScreen ? ColAmber : ColBtn, s.lockScreen);
@@ -854,23 +1038,52 @@ namespace CineHDMI.UI
 
         private Slider MakeModernSlider(RectTransform parent, string name, float x, float y, float w, string label, float min, float max, float value, UnityEngine.Events.UnityAction<float> onChanged, out Text valueText)
         {
-            MakeText(parent, name + "_Lbl", x, y, w * 0.72f, 40f, label, 24, regularFont, ColTextPrimary, TextAnchor.MiddleLeft);
-            valueText = MakeText(parent, name + "_Val", x + w - 180f, y, 180f, 40f, "", 25, boldFont, ColAccent, TextAnchor.MiddleRight);
+            return BuildSliderInternal(parent, name, x, y, w, label, min, max, value, onChanged, out valueText,
+                labelH: 40f, hitH: 62f, sliderOffsetY: -46f, trackH: 18f, handleSize: 44f, labelFontSize: 24, valueFontSize: 25);
+        }
 
-            float hitH = 62f;
+        private Slider MakeCompactSlider(RectTransform parent, string name, float x, float y, float w, string label, float min, float max, float value, UnityEngine.Events.UnityAction<float> onChanged, out Text valueText)
+        {
+            return BuildSliderInternal(parent, name, x, y, w, label, min, max, value, onChanged, out valueText,
+                labelH: 34f, hitH: 54f, sliderOffsetY: -38f, trackH: 16f, handleSize: 38f, labelFontSize: 21, valueFontSize: 22);
+        }
+
+        private Slider BuildSliderInternal(
+            RectTransform parent,
+            string name,
+            float x,
+            float y,
+            float w,
+            string label,
+            float min,
+            float max,
+            float value,
+            UnityEngine.Events.UnityAction<float> onChanged,
+            out Text valueText,
+            float labelH,
+            float hitH,
+            float sliderOffsetY,
+            float trackH,
+            float handleSize,
+            int labelFontSize,
+            int valueFontSize)
+        {
+            MakeText(parent, name + "_Lbl", x, y, w * 0.70f, labelH, label, labelFontSize, regularFont, ColTextPrimary, TextAnchor.MiddleLeft);
+            valueText = MakeText(parent, name + "_Val", x + w - 140f, y, 140f, labelH, "", valueFontSize, boldFont, ColAccent, TextAnchor.MiddleRight);
+
             var sldGo = new GameObject(name + "_Slider");
             sldGo.transform.SetParent(parent, false);
             var srt = sldGo.AddComponent<RectTransform>();
             srt.anchorMin = new Vector2(0f, 1f);
             srt.anchorMax = new Vector2(0f, 1f);
             srt.pivot = new Vector2(0f, 1f);
-            srt.anchoredPosition = new Vector2(x, y - 46f);
+            srt.anchoredPosition = new Vector2(x, y + sliderOffsetY);
             srt.sizeDelta = new Vector2(w, hitH);
 
             var hitImg = sldGo.AddComponent<Image>();
             hitImg.color = new Color(1f, 1f, 1f, 0.004f);
 
-            RectTransform track = MakeSlicedBox(srt, "Track", 0f, -(hitH - 18f) * 0.5f, w, 18f, UiSkinGenerator.CapsuleSprite, ColTrack);
+            RectTransform track = MakeSlicedBox(srt, "Track", 0f, -(hitH - trackH) * 0.5f, w, trackH, UiSkinGenerator.CapsuleSprite, ColTrack);
             track.GetComponent<Image>().raycastTarget = false;
 
             var fillArea = new GameObject("FillArea");
@@ -898,13 +1111,14 @@ namespace CineHDMI.UI
             var hart = handleArea.AddComponent<RectTransform>();
             hart.anchorMin = Vector2.zero;
             hart.anchorMax = Vector2.one;
-            hart.offsetMin = new Vector2(18f, 0f);
-            hart.offsetMax = new Vector2(-18f, 0f);
+            float inset = handleSize * 0.40f;
+            hart.offsetMin = new Vector2(inset, 0f);
+            hart.offsetMax = new Vector2(-inset, 0f);
 
             var handle = new GameObject("Handle");
             handle.transform.SetParent(handleArea.transform, false);
             var hrt = handle.AddComponent<RectTransform>();
-            hrt.sizeDelta = new Vector2(44f, 44f);
+            hrt.sizeDelta = new Vector2(handleSize, handleSize);
             var hImg = handle.AddComponent<Image>();
             hImg.sprite = UiSkinGenerator.CircleKnobSprite;
             hImg.color = Color.white;

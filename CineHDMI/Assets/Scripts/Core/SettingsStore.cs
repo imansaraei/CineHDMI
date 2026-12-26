@@ -44,6 +44,11 @@ namespace CineHDMI.Core
         public bool ambilightEnabled = true;
         public float ambilightIntensity = 1.25f;
         public float ambilightRange = 4.2f;
+        public bool perSideAmbilightRange = false;
+        public float ambilightRangeTop = 4.2f;
+        public float ambilightRangeBottom = 4.2f;
+        public float ambilightRangeLeft = 4.2f;
+        public float ambilightRangeRight = 4.2f;
         public float ambilightSmoothing = 0.22f;
 
         public void Clamp()
@@ -58,7 +63,11 @@ namespace CineHDMI.Core
             occlusionMode = Mathf.Clamp(occlusionMode, 0, 2);
             depthBias = Mathf.Clamp(depthBias, 0f, 0.25f);
             ambilightIntensity = Mathf.Clamp(ambilightIntensity, 0f, 3.0f);
-            ambilightRange = Mathf.Clamp(ambilightRange, 1.0f, 8.0f);
+            ambilightRange = Mathf.Clamp(ambilightRange, 0.5f, 8.0f);
+            ambilightRangeTop = Mathf.Clamp(ambilightRangeTop, 0.0f, 8.0f);
+            ambilightRangeBottom = Mathf.Clamp(ambilightRangeBottom, 0.0f, 8.0f);
+            ambilightRangeLeft = Mathf.Clamp(ambilightRangeLeft, 0.0f, 8.0f);
+            ambilightRangeRight = Mathf.Clamp(ambilightRangeRight, 0.0f, 8.0f);
             ambilightSmoothing = Mathf.Clamp(ambilightSmoothing, 0.04f, 0.95f);
         }
 

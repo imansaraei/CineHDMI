@@ -7,13 +7,13 @@ Standalone **Meta Quest 3 / 3S** Mixed Reality cinema app that displays a live *
 - **Fluid Glass 2.0 cm UI Panel:** Matches the screen's crystal-clear 2 cm optical glass profile with subtle prismatic edges, translucent lavender/mint liquid-glass pills, and 4 clean tabs (`Screen`, `Occlusion`, `Ambilight`, `Display`).
 - **6 Hand-Tracked Control Bubbles:** Tiny Fluid Glass droplets anchored beneath the screen so you can resize, rotate, push/pull depth, move (auto-facing you), snap to any wall, or open the menu with **just your hands** (no controllers required).
 - **Toggleable Real-World Occlusion:** Runtime `Off` / `Hard` / `Soft` Environment Depth occlusion so hands, controllers, and people naturally appear in front of the screen — plus `Remove Hands`, `_EnvironmentDepthBias`, and MRUK wall-masking to prevent z-fighting.
-- **Philips Ambilight-Style Room Relighting (10 Zones):** Throttled 25 Hz `AsyncGPUReadback` 10-zone edge color sampler (`TL1`, `TL2`, `TR1`, `TR2`, `L`, `R`, `BL1`, `BL2`, `BR1`, `BR2`) driving a custom pure-additive optical shader across your scanned walls, ceiling, and floor (with furniture bounding boxes excluded so nothing obstructs your room).
+- **Philips Ambilight-Style Room Relighting (10 Zones):** Throttled 25 Hz `AsyncGPUReadback` 10-zone edge color sampler (`TL1`, `TL2`, `TR1`, `TR2`, `L`, `R`, `BL1`, `BL2`, `BR1`, `BR2`) driving a custom pure-additive optical shader across your scanned walls, ceiling, and floor — with optional **Per-Side throw distance** sliders (`Left`, `Right`, `Top`, `Bottom`, `0.0–8.0 m`) and furniture bounding boxes excluded so nothing obstructs your room.
 - **Locked 90 FPS Performance:** Unity 6 OpenXR SRP Foveation keeps the screen center ultra-sharp (`1.75x Ultra`, `1.55x Crisp`, `1.25x Perf`) while locking `90/90` FPS with zero dropped frames.
 
 ## Quick Install (Quest 3 / 3S)
 
-1. Download **`CineHDMI-v1.0.2.apk`** from the [Releases](../../releases) page (directly in Quest Browser or on your PC).
-2. Sideload it onto your headset via SideQuest, a sideloaded file manager, or `adb install -r CineHDMI-v1.0.2.apk`.
+1. Download **`CineHDMI-v1.0.3.apk`** from the [Releases](../../releases) page (directly in Quest Browser or on your PC).
+2. Sideload it onto your headset via SideQuest, a sideloaded file manager, or `adb install -r CineHDMI-v1.0.3.apk`.
 3. **PlayStation setup:** Go to **Settings → System → HDMI** and turn **Enable HDCP** **Off**.
 4. Connect your **USB 3.0 UVC/UAC HDMI capture card** to the Quest 3 USB-C port.
 5. On first launch, allow:
@@ -36,7 +36,8 @@ Point your hand at the 6 small Liquid Glass bubbles beneath the screen — each 
 | **Menu** | Pinch | Open / close the Fluid Glass Settings panel |
 
 **Hand & Controller Shortcuts**
-- **Left Middle-Finger Pinch (hold `0.25 s`)**: Open / close Controls Menu *(hand tracking)*
+- **Left Middle-Finger Pinch (brief hold `0.22–0.85 s`, release)**: Open / close Controls Menu *(hand tracking)*
+- **Middle-Finger Long Hold (`0.85 s` left / `0.55 s` right)**: Activate / deactivate Hand Pointer *(hand tracking)*
 - **`B`** *(right controller)* or **`Y`** *(left controller)*: Toggle Controls Menu
 - **`A`**: Confirm wall snap *(only while aiming at a wall)*
 - **`B`**: Cancel wall snap *(only while aiming at a wall)*
@@ -81,7 +82,7 @@ cp uvcbridge/build/outputs/aar/uvcbridge-release.aar ../../CineHDMI/Assets/Plugi
 
 ### 3. Open & Build in Unity 6
 1. Open the **`CineHDMI/`** folder in Unity Hub (`6000.0.85f2` recommended).
-2. In the top menu bar, click **`CineHDMI → Build Quest 3 APK`** (runs automated OpenXR, URP, permission, material, and scene setup, then outputs `CineHDMI/Builds/CineHDMI-v1.0.2.apk`).
+2. In the top menu bar, click **`CineHDMI → Build Quest 3 APK`** (runs automated OpenXR, URP, permission, material, and scene setup, then outputs `CineHDMI/Builds/CineHDMI-v1.0.3.apk`).
 
 ## License & Attribution
 

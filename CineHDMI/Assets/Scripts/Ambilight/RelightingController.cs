@@ -46,7 +46,9 @@ namespace CineHDMI.Ambilight
                     return "No Room Scan";
                 if (effectMesh != null && effectMesh.EffectMeshObjects.Count == 0)
                     return "Waiting for Room Mesh...";
-                return "Active · 10 Zones";
+                return (settingsStore != null && settingsStore.Current.perSideAmbilightRange)
+                    ? "Active · 10 Zones (Per-Side)"
+                    : "Active · 10 Zones";
             }
         }
 
@@ -131,6 +133,25 @@ namespace CineHDMI.Ambilight
             _lights[9].transform.localPosition = new Vector3( halfW * 0.75f, -(halfH + 0.06f), zForward); // BR2
         }
 
+        private static float GetZoneRange(AppSettings s, int zoneIndex)
+        {
+            if (!s.perSideAmbilightRange) return s.ambilightRange;
+            switch (zoneIndex)
+            {
+                case 0: return Mathf.Min(s.ambilightRangeTop, s.ambilightRangeLeft);      // TL1
+                case 1:                                                                  // TL2
+                case 2: return s.ambilightRangeTop;                                      // TR1
+                case 3: return Mathf.Min(s.ambilightRangeTop, s.ambilightRangeRight);     // TR2
+                case 4: return s.ambilightRangeLeft;                                     // L
+                case 5: return s.ambilightRangeRight;                                    // R
+                case 6: return Mathf.Min(s.ambilightRangeBottom, s.ambilightRangeLeft);   // BL1
+                case 7:                                                                  // BL2
+                case 8: return s.ambilightRangeBottom;                                   // BR1
+                case 9: return Mathf.Min(s.ambilightRangeBottom, s.ambilightRangeRight);  // BR2
+                default: return s.ambilightRange;
+            }
+        }
+
         private void Update()
         {
             if (settingsStore == null) return;
@@ -161,7 +182,6 @@ namespace CineHDMI.Ambilight
             float t = 1f - Mathf.Exp(-rate * Time.unscaledDeltaTime);
             // Scaled so total room brightness with 10 zones matches the balanced 6-zone level
             float intensity = s.ambilightIntensity * 1.45f;
-            float range = s.ambilightRange;
 
             for (int i = 0; i < AmbilightSampler.ZoneCount; i++)
             {
@@ -171,13 +191,24 @@ namespace CineHDMI.Ambilight
                 Color blended = Color.Lerp(_currentColors[i], target, t);
                 _currentColors[i] = blended;
                 l.color = blended;
-                l.intensity = intensity;
-                l.range = range;
 
                 Vector3 lp = l.transform.position;
-                _posRangeBuf[i] = new Vector4(lp.x, lp.y, lp.z, range);
-                Color lin = blended.linear;
-                _colorBuf[i] = new Vector4(lin.r * intensity, lin.g * intensity, lin.b * intensity, 1f);
+                float zoneRange = GetZoneRange(s, i);
+                if (zoneRange < 0.05f)
+                {
+                    l.intensity = 0f;
+                    l.range = 0.1f;
+                    _posRangeBuf[i] = new Vector4(lp.x, lp.y, lp.z, 0.1f);
+                    _colorBuf[i] = Vector4.zero;
+                }
+                else
+                {
+                    l.intensity = intensity;
+                    l.range = zoneRange;
+                    _posRangeBuf[i] = new Vector4(lp.x, lp.y, lp.z, zoneRange);
+                    Color lin = blended.linear;
+                    _colorBuf[i] = new Vector4(lin.r * intensity, lin.g * intensity, lin.b * intensity, 1f);
+                }
             }
 
             if (relightingMaterial != null)

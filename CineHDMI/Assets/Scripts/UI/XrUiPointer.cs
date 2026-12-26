@@ -13,6 +13,7 @@ namespace CineHDMI.UI
     {
         private const float MaxRayLength = 10f;
 
+        [SerializeField] private Transform trackingSpace;
         [SerializeField] private Transform rightControllerAnchor;
         [SerializeField] private Transform leftControllerAnchor;
         [SerializeField] private OVRHand rightHand;
@@ -41,15 +42,42 @@ namespace CineHDMI.UI
         public bool IsPointerOverBubble { get; private set; }
         public bool IsUiBlocking => IsPointerOverPanel || IsPointerOverBubble;
         public bool ActiveIsHand => _activeIsHand;
+        public bool HandPointerEnabled { get; private set; } = true;
         public OVRHand LeftHand => leftHand;
         public OVRHand RightHand => rightHand;
 
         private void Awake()
         {
+            if (trackingSpace == null)
+            {
+                var rig = FindFirstObjectByType<OVRCameraRig>();
+                if (rig != null) trackingSpace = rig.trackingSpace;
+            }
             if (screenPlacement == null) screenPlacement = FindFirstObjectByType<ScreenPlacement>();
             if (bubbleDock == null) bubbleDock = FindFirstObjectByType<ScreenBubbleDock>();
+            EnsurePointerPoseParent(rightHand);
+            EnsurePointerPoseParent(leftHand);
             CreateVisuals();
             RefreshInteractables();
+        }
+
+        public void SetHandPointerEnabled(bool enabled)
+        {
+            if (HandPointerEnabled == enabled) return;
+            HandPointerEnabled = enabled;
+            if (!enabled)
+            {
+                ClearHover();
+                _draggingSlider = null;
+            }
+        }
+
+        private void EnsurePointerPoseParent(OVRHand hand)
+        {
+            if (trackingSpace != null && hand != null && hand.PointerPose != null && hand.PointerPose.parent != trackingSpace)
+            {
+                hand.PointerPose.SetParent(trackingSpace, false);
+            }
         }
 
         private void CreateVisuals()
@@ -148,9 +176,10 @@ namespace CineHDMI.UI
 
         private void Update()
         {
-            UpdateActiveRayAndSelect();
             bool panelOpen = targetCanvas != null && targetCanvas.gameObject.activeInHierarchy && panelRect != null;
             bool wallAim = screenPlacement != null && screenPlacement.IsWallSnapModeActive;
+            bool allowHandRay = HandPointerEnabled || panelOpen || wallAim;
+            UpdateActiveRayAndSelect(allowHandRay);
 
             IsPointerOverPanel = false;
             Vector3 hitPoint = Vector3.zero;
@@ -242,7 +271,7 @@ namespace CineHDMI.UI
             }
         }
 
-        private void UpdateActiveRayAndSelect()
+        private void UpdateActiveRayAndSelect(bool allowHandRay)
         {
             _hasActiveRay = false;
             _activeIsHand = false;
@@ -252,6 +281,8 @@ namespace CineHDMI.UI
             OVRInput.Controller active = OVRInput.GetActiveController();
             bool rCtrl = (active & OVRInput.Controller.RTouch) != 0 || (active == OVRInput.Controller.Touch);
             bool lCtrl = (active & OVRInput.Controller.LTouch) != 0;
+            bool rCtrlInHand = OVRInput.GetControllerIsInHandState(OVRInput.Hand.HandRight) != OVRInput.ControllerInHandState.ControllerNotInHand;
+            bool lCtrlInHand = OVRInput.GetControllerIsInHandState(OVRInput.Hand.HandLeft) != OVRInput.ControllerInHandState.ControllerNotInHand;
 
             bool rPinchNow = rightHand != null && rightHand.IsTracked && !rightHand.IsSystemGestureInProgress &&
                              rightHand.GetFingerIsPinching(OVRHand.HandFinger.Index);
@@ -263,30 +294,32 @@ namespace CineHDMI.UI
             _lastRightPinch = rPinchNow;
             _lastLeftPinch = lPinchNow;
 
-            if (rCtrl && rightControllerAnchor != null)
+            if (rCtrl && rCtrlInHand && rightControllerAnchor != null)
             {
                 _activeRay = new Ray(rightControllerAnchor.position, rightControllerAnchor.forward);
                 _hasActiveRay = true;
                 _selectDownThisFrame = OVRInput.GetDown(OVRInput.Button.SecondaryIndexTrigger);
                 _selectHeldThisFrame = OVRInput.Get(OVRInput.Button.SecondaryIndexTrigger);
             }
-            else if (lCtrl && leftControllerAnchor != null)
+            else if (lCtrl && lCtrlInHand && leftControllerAnchor != null)
             {
                 _activeRay = new Ray(leftControllerAnchor.position, leftControllerAnchor.forward);
                 _hasActiveRay = true;
                 _selectDownThisFrame = OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger);
                 _selectHeldThisFrame = OVRInput.Get(OVRInput.Button.PrimaryIndexTrigger);
             }
-            else if (rightHand != null && rightHand.IsTracked && rightHand.IsPointerPoseValid && rightHand.PointerPose != null)
+            else if (allowHandRay && rightHand != null && rightHand.IsTracked && rightHand.IsPointerPoseValid && rightHand.PointerPose != null)
             {
+                EnsurePointerPoseParent(rightHand);
                 _activeRay = new Ray(rightHand.PointerPose.position, rightHand.PointerPose.forward);
                 _hasActiveRay = true;
                 _activeIsHand = true;
                 _selectDownThisFrame = rPinchDown;
                 _selectHeldThisFrame = rPinchNow;
             }
-            else if (leftHand != null && leftHand.IsTracked && leftHand.IsPointerPoseValid && leftHand.PointerPose != null)
+            else if (allowHandRay && leftHand != null && leftHand.IsTracked && leftHand.IsPointerPoseValid && leftHand.PointerPose != null)
             {
+                EnsurePointerPoseParent(leftHand);
                 _activeRay = new Ray(leftHand.PointerPose.position, leftHand.PointerPose.forward);
                 _hasActiveRay = true;
                 _activeIsHand = true;

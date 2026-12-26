@@ -39,7 +39,7 @@ namespace CineHDMI.Editor
         private const string RelightingMatPath = "Assets/Materials/AmbilightRelightingMat.mat";
         private const string RegularFontPath = "Assets/Fonts/Inter-Regular.ttf";
         private const string BoldFontPath = "Assets/Fonts/Roboto-Bold.ttf";
-        private const string ApkOutputPath = "Builds/CineHDMI-v1.0.2.apk";
+        private const string ApkOutputPath = "Builds/CineHDMI-v1.0.3.apk";
 
         [MenuItem("CineHDMI/Setup Project & Build Scene")]
         public static void SetupAndBuildScene()
@@ -111,8 +111,8 @@ namespace CineHDMI.Editor
             PlayerSettings.companyName = "Iman Saraei";
             PlayerSettings.productName = "CineHDMI";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.cinehdmi.app");
-            PlayerSettings.bundleVersion = "1.0.2";
-            PlayerSettings.Android.bundleVersionCode = 7;
+            PlayerSettings.bundleVersion = "1.0.3";
+            PlayerSettings.Android.bundleVersionCode = 8;
 
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
@@ -341,10 +341,11 @@ namespace CineHDMI.Editor
             var handPunchMat = new Material(handPunchShader != null ? handPunchShader : Shader.Find("Universal Render Pipeline/Unlit"));
             AssetDatabase.CreateAsset(handPunchMat, HandPunchMatPath);
 
+            Transform trackingSpace = FindDeepChild(rig.transform, "TrackingSpace") ?? rig.GetComponent<OVRCameraRig>()?.trackingSpace;
             Transform leftHandAnchor = FindDeepChild(rig.transform, "LeftHandAnchor");
             Transform rightHandAnchor = FindDeepChild(rig.transform, "RightHandAnchor");
-            AttachHandRig(leftHandAnchor, OVRHand.Hand.HandLeft, handPunchMat, out OVRHand leftHand, out Renderer leftHandOccRenderer);
-            AttachHandRig(rightHandAnchor, OVRHand.Hand.HandRight, handPunchMat, out OVRHand rightHand, out Renderer rightHandOccRenderer);
+            AttachHandRig(leftHandAnchor, OVRHand.Hand.HandLeft, trackingSpace, handPunchMat, out OVRHand leftHand, out Renderer leftHandOccRenderer);
+            AttachHandRig(rightHandAnchor, OVRHand.Hand.HandRight, trackingSpace, handPunchMat, out OVRHand rightHand, out Renderer rightHandOccRenderer);
 
             // Environment Depth Manager (starts disabled so default Off mode saves full GPU headroom)
             var depthManager = rig.GetComponent<EnvironmentDepthManager>() ?? rig.AddComponent<EnvironmentDepthManager>();
@@ -519,6 +520,7 @@ namespace CineHDMI.Editor
             WireSerialized(permCoord, "uvcBridge", uvcBridge);
             WireSerialized(mockSource, "testPatternShader", Shader.Find("CineHDMI/TestPatternVideo"));
 
+            WireSerialized(uiPointer, "trackingSpace", trackingSpace);
             WireSerialized(uiPointer, "rightControllerAnchor", rightHandAnchor);
             WireSerialized(uiPointer, "leftControllerAnchor", leftHandAnchor);
             WireSerialized(uiPointer, "rightHand", rightHand);
@@ -688,7 +690,7 @@ namespace CineHDMI.Editor
             };
         }
 
-        private static void AttachHandRig(Transform anchor, OVRHand.Hand handSide, Material depthPunchMat, out OVRHand handOut, out Renderer occRendererOut)
+        private static void AttachHandRig(Transform anchor, OVRHand.Hand handSide, Transform pointerPoseRoot, Material depthPunchMat, out OVRHand handOut, out Renderer occRendererOut)
         {
             handOut = null;
             occRendererOut = null;
@@ -714,6 +716,8 @@ namespace CineHDMI.Editor
                 var handSo = new SerializedObject(handOut);
                 var prop = handSo.FindProperty("HandType");
                 if (prop != null) prop.intValue = (int)handSide;
+                var ptrProp = handSo.FindProperty("_pointerPoseRoot");
+                if (ptrProp != null) ptrProp.objectReferenceValue = pointerPoseRoot;
                 handSo.ApplyModifiedPropertiesWithoutUndo();
             }
 
