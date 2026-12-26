@@ -1,0 +1,49 @@
+# Unity generated
+CineHDMI/Library/
+CineHDMI/Temp/
+CineHDMI/Obj/
+CineHDMI/Build/
+CineHDMI/Builds/
+CineHDMI/Logs/
+CineHDMI/UserSettings/
+CineHDMI/.utmp/
+CineHDMI/MemoryCaptures/
+CineHDMI/Recordings/
+CineHDMI/.vs/
+CineHDMI/.idea/
+CineHDMI/.vscode/
+CineHDMI/*.csproj
+CineHDMI/*.unityproj
+CineHDMI/*.sln
+CineHDMI/*.suo
+CineHDMI/*.tmp
+CineHDMI/*.user
+CineHDMI/*.userprefs
+CineHDMI/*.pidb
+CineHDMI/*.booproj
+CineHDMI/*.svd
+CineHDMI/*.pdb
+CineHDMI/*.mdb
+CineHDMI/*.opendb
+CineHDMI/*.VC.db
+CineHDMI/*.apk
+CineHDMI/*.aab
+CineHDMI/*.unitypackage
+CineHDMI/*.app
+CineHDMI/Assets/Plugins/Android/*.aar.meta.bak
+
+# Keep compiled Android plugins so Unity opens cleanly out of the box
+!CineHDMI/Assets/Plugins/Android/*.aar
+
+# Native Android / Gradle
+native/**/.gradle/
+native/**/build/
+native/**/.cxx/
+native/**/local.properties
+native/**/.idea/
+*.iml
+
+# OS / Misc
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,3 @@
+[submodule "native/usb-video"]
+	path = native/usb-video
+	url = https://github.com/facebookexperimental/usb-video.git

@@ -1,0 +1,929 @@
+using CineHDMI.Ambilight;
+using CineHDMI.Core;
+using CineHDMI.Occlusion;
+using CineHDMI.Screen;
+using CineHDMI.Video;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace CineHDMI.UI
+{
+    /// <summary>
+    /// Modern tabbed Horizon-style floating Spatial Glass Control Panel at 2x DPI.
+    /// Tabs: Screen | Occlusion | Ambilight | Display.
+    /// Toggled by Controller Y / Left Menu or Left Hand Middle-Finger Pinch (0.25s hold).
+    /// </summary>
+    public sealed class SettingsPanelController : MonoBehaviour
+    {
+        private const float PanelWidthPx = 1480f;
+        private const float PanelHeightPx = 1140f;
+        private const float PanelTargetScale = 0.00042f; // ~62 cm x 48 cm
+        private const float PanelSpawnDistance = 0.74f;
+        private const float PanelSpawnYOffset = -0.05f;
+        private const float MidPinchHoldSeconds = 0.25f;
+        private const float ToggleCooldownSeconds = 0.8f;
+        private const float OpenAnimDuration = 0.14f;
+
+        // Apple Liquid Glass Optical Palette (matching Starphire cinema glass slab)
+        private static readonly Color ColCard = new Color(0.76f, 0.88f, 0.96f, 0.14f);
+        private static readonly Color ColTabBar = new Color(0.76f, 0.88f, 0.96f, 0.16f);
+        private static readonly Color ColBtn = new Color(0.84f, 0.93f, 1.0f, 0.22f);
+        private static readonly Color ColAccent = new Color(0.24f, 0.76f, 0.98f, 0.86f);
+        private static readonly Color ColGreen = new Color(0.18f, 0.78f, 0.46f, 0.86f);
+        private static readonly Color ColAmber = new Color(0.94f, 0.62f, 0.16f, 0.88f);
+        private static readonly Color ColRose = new Color(0.88f, 0.28f, 0.36f, 0.84f);
+        private static readonly Color ColTrack = new Color(0.82f, 0.91f, 0.98f, 0.24f);
+        private static readonly Color ColTextPrimary = Color.white;
+        private static readonly Color ColTextMuted = new Color(0.82f, 0.90f, 0.97f, 0.92f);
+        private static readonly Color ColDotInactive = new Color(0.74f, 0.84f, 0.92f, 0.62f);
+
+        [SerializeField] private Canvas panelCanvas;
+        [SerializeField] private RectTransform panelRect;
+        [SerializeField] private MeshRenderer glassBackplateRenderer;
+        [SerializeField] private Font regularFont;
+        [SerializeField] private Font boldFont;
+        [SerializeField] private SettingsStore settingsStore;
+        [SerializeField] private ScreenPlacement screenPlacement;
+        [SerializeField] private OcclusionController occlusionController;
+        [SerializeField] private RelightingController relightingController;
+        [SerializeField] private UvcVideoBridge uvcBridge;
+        [SerializeField] private PermissionCoordinator permissionCoordinator;
+        [SerializeField] private XrUiPointer xrUiPointer;
+
+        private bool _built;
+        private bool _suppressCallbacks;
+        private int _activeTab;
+        private float _midPinchTimer;
+        private float _nextAllowedToggleTime;
+        private float _nextStatusRefresh;
+        private float _openAnimProgress = 1f;
+        private Mesh _glassSlabMesh;
+
+        // Tab containers & buttons
+        private readonly GameObject[] _tabContainers = new GameObject[4];
+        private readonly Button[] _tabButtons = new Button[4];
+        private readonly Text[] _tabTexts = new Text[4];
+
+        // Header refs
+        private Image _hdmiPillBg;
+        private Image _hdmiPillDot;
+        private Text _hdmiPillText;
+
+        // Screen tab refs
+        private Text _mrukStatusText;
+        private Slider _sizeSlider;
+        private Text _sizeValueText;
+        private Slider _radiusSlider;
+        private Text _radiusValueText;
+        private Button _btnSnapWall;
+        private Text _txtSnapWall;
+        private Button _btnCurve;
+        private Text _txtCurve;
+        private Image _dotCurve;
+        private Button _btnLock;
+        private Text _txtLock;
+        private Image _dotLock;
+        private Button _btnOverlay;
+        private Text _txtOverlay;
+        private Image _dotOverlay;
+        private Button _btnFlipY;
+        private Text _txtFlipY;
+        private Image _dotFlipY;
+
+        // Occlusion tab refs
+        private Text _occStatusText;
+        private Button _btnOccOff;
+        private Text _txtOccOff;
+        private Button _btnOccHard;
+        private Text _txtOccHard;
+        private Button _btnOccSoft;
+        private Text _txtOccSoft;
+        private Button _btnRemoveHands;
+        private Text _txtRemoveHands;
+        private Image _dotRemoveHands;
+        private Button _btnMaskWall;
+        private Text _txtMaskWall;
+        private Image _dotMaskWall;
+        private Slider _depthBiasSlider;
+        private Text _depthBiasValueText;
+
+        // Ambilight tab refs
+        private Text _ambStatusText;
+        private Button _btnAmbToggle;
+        private Text _txtAmbToggle;
+        private Image _dotAmbToggle;
+        private Slider _ambIntensitySlider;
+        private Text _ambIntensityValueText;
+        private Slider _ambRangeSlider;
+        private Text _ambRangeValueText;
+        private Slider _ambSmoothingSlider;
+        private Text _ambSmoothingValueText;
+        private Slider _ambRoomBrightSlider;
+        private Text _ambRoomBrightValueText;
+        private readonly Image[] _ambSwatches = new Image[AmbilightSampler.ZoneCount];
+
+        // Display tab refs
+        private Slider _ptBrightnessSlider;
+        private Text _ptBrightnessValueText;
+        private Slider _sharpnessSlider;
+        private Text _sharpnessValueText;
+        private Button _btnRes125;
+        private Text _txtRes125;
+        private Button _btnRes155;
+        private Text _txtRes155;
+        private Button _btnRes175;
+        private Text _txtRes175;
+        private Button _btnAudio;
+        private Text _txtAudio;
+        private Button _btnTestPattern;
+        private Text _txtTestPattern;
+
+        // Footer refs
+        private Button _btnHud;
+        private Text _txtHud;
+        private Image _dotHud;
+
+        public bool IsOpen => panelCanvas != null && panelCanvas.gameObject.activeSelf;
+
+        private void Awake()
+        {
+            if (settingsStore == null) settingsStore = FindFirstObjectByType<SettingsStore>();
+            if (screenPlacement == null) screenPlacement = FindFirstObjectByType<ScreenPlacement>();
+            if (occlusionController == null) occlusionController = FindFirstObjectByType<OcclusionController>();
+            if (relightingController == null) relightingController = FindFirstObjectByType<RelightingController>();
+            if (uvcBridge == null) uvcBridge = FindFirstObjectByType<UvcVideoBridge>();
+            if (permissionCoordinator == null) permissionCoordinator = FindFirstObjectByType<PermissionCoordinator>();
+            if (xrUiPointer == null) xrUiPointer = FindFirstObjectByType<XrUiPointer>();
+            if (panelCanvas == null) panelCanvas = GetComponentInChildren<Canvas>(true);
+            if (panelRect == null && panelCanvas != null) panelRect = panelCanvas.GetComponent<RectTransform>();
+
+            Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (regularFont == null) regularFont = fallback;
+            if (boldFont == null) boldFont = regularFont;
+
+            BuildUiIfNeeded();
+            SetOpen(false);
+        }
+
+        private void OnEnable()
+        {
+            if (settingsStore != null) settingsStore.OnSettingsChanged += OnSettingsChanged;
+        }
+
+        private void OnDisable()
+        {
+            if (settingsStore != null) settingsStore.OnSettingsChanged -= OnSettingsChanged;
+        }
+
+        private void OnDestroy()
+        {
+            if (_glassSlabMesh != null) Destroy(_glassSlabMesh);
+        }
+
+        private void OnSettingsChanged(AppSettings _)
+        {
+            SyncFromSettings();
+        }
+
+        private void Update()
+        {
+            CheckToggleInput();
+
+            if (IsOpen)
+            {
+                if (_openAnimProgress < 1f && panelCanvas != null)
+                {
+                    _openAnimProgress = Mathf.Clamp01(_openAnimProgress + Time.unscaledDeltaTime / OpenAnimDuration);
+                    float ease = 1f - Mathf.Pow(1f - _openAnimProgress, 3f);
+                    panelCanvas.transform.localScale = Vector3.one * (PanelTargetScale * Mathf.Lerp(0.90f, 1.0f, ease));
+                }
+
+                if (Time.unscaledTime >= _nextStatusRefresh)
+                {
+                    _nextStatusRefresh = Time.unscaledTime + 0.25f;
+                    RefreshDynamicLabels();
+                }
+            }
+        }
+
+        private void CheckToggleInput()
+        {
+            if (Time.unscaledTime < _nextAllowedToggleTime) return;
+
+            if (OVRInput.GetDown(OVRInput.Button.Four) || OVRInput.GetDown(OVRInput.Button.Start))
+            {
+                TogglePanel();
+                return;
+            }
+
+            OVRHand leftHand = xrUiPointer != null ? xrUiPointer.LeftHand : null;
+            if (leftHand != null && leftHand.IsTracked && !leftHand.IsSystemGestureInProgress &&
+                leftHand.GetFingerIsPinching(OVRHand.HandFinger.Middle))
+            {
+                _midPinchTimer += Time.unscaledDeltaTime;
+                if (_midPinchTimer >= MidPinchHoldSeconds)
+                {
+                    _midPinchTimer = 0f;
+                    TogglePanel();
+                }
+            }
+            else
+            {
+                _midPinchTimer = 0f;
+            }
+        }
+
+        public void TogglePanel()
+        {
+            _nextAllowedToggleTime = Time.unscaledTime + ToggleCooldownSeconds;
+            SetOpen(!IsOpen);
+        }
+
+        public void SetOpen(bool open)
+        {
+            if (panelCanvas == null) return;
+            panelCanvas.gameObject.SetActive(open);
+
+            if (open)
+            {
+                PositionInFrontOfUser();
+                _openAnimProgress = 0f;
+                panelCanvas.transform.localScale = Vector3.one * (PanelTargetScale * 0.90f);
+                SelectTab(_activeTab);
+                SyncFromSettings();
+                RefreshDynamicLabels();
+            }
+        }
+
+        public void SelectTab(int index)
+        {
+            _activeTab = Mathf.Clamp(index, 0, 3);
+            for (int i = 0; i < 4; i++)
+            {
+                if (_tabContainers[i] != null)
+                    _tabContainers[i].SetActive(i == _activeTab);
+                if (_tabButtons[i] != null && _tabButtons[i].targetGraphic != null)
+                {
+                    _tabButtons[i].targetGraphic.color = (i == _activeTab) ? ColAccent : new Color(0f, 0f, 0f, 0.01f);
+                }
+                if (_tabTexts[i] != null)
+                {
+                    _tabTexts[i].color = (i == _activeTab) ? Color.white : ColTextMuted;
+                }
+            }
+            xrUiPointer?.RefreshInteractables();
+        }
+
+        private void PositionInFrontOfUser()
+        {
+            Camera cam = Camera.main;
+            if (cam == null || panelCanvas == null) return;
+
+            Vector3 flatFwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+            if (flatFwd.sqrMagnitude < 0.001f) flatFwd = Vector3.forward;
+            flatFwd.Normalize();
+
+            Transform t = panelCanvas.transform;
+            t.position = cam.transform.position + flatFwd * PanelSpawnDistance + Vector3.up * PanelSpawnYOffset;
+            t.rotation = Quaternion.LookRotation(flatFwd, Vector3.up);
+        }
+
+        private void BuildUiIfNeeded()
+        {
+            if (_built || panelCanvas == null || panelRect == null) return;
+            _built = true;
+
+            for (int i = panelRect.childCount - 1; i >= 0; i--)
+            {
+                Destroy(panelRect.GetChild(i).gameObject);
+            }
+
+            panelRect.sizeDelta = new Vector2(PanelWidthPx, PanelHeightPx);
+            panelCanvas.transform.localScale = Vector3.one * PanelTargetScale;
+
+            var oldBg = panelRect.GetComponent<Image>();
+            if (oldBg != null) Destroy(oldBg);
+
+            if (glassBackplateRenderer != null)
+            {
+                Transform bt = glassBackplateRenderer.transform;
+                bt.SetParent(panelCanvas.transform, false);
+                bt.localPosition = Vector3.zero;
+                bt.localRotation = Quaternion.identity;
+                bt.localScale = Vector3.one;
+
+                var glassFilter = glassBackplateRenderer.GetComponent<MeshFilter>();
+                if (glassFilter != null)
+                {
+                    if (_glassSlabMesh == null)
+                    {
+                        _glassSlabMesh = new Mesh { name = "SettingsLiquidGlassSlab" };
+                    }
+                    float slabW = PanelWidthPx + 28f;
+                    float slabH = PanelHeightPx + 28f;
+                    float slabThickness = 0.020f / PanelTargetScale; // Exact 2.0 cm matching cinema screen
+                    float slabBevel = 0.0025f / PanelTargetScale;    // Exact 2.5 mm polished micro-bevel
+                    float slabCornerR = 0.025f / PanelTargetScale;   // Matching ~2.5 cm corner curve
+                    float slabFrontZ = 6f;                           // 2.5 mm behind Canvas UI graphics
+                    CurvedScreenMesh.BuildFlatGlassSlabMesh(
+                        _glassSlabMesh,
+                        slabW,
+                        slabH,
+                        slabCornerR,
+                        slabFrontZ,
+                        slabThickness,
+                        slabBevel,
+                        includeFrontFace: true);
+                    glassFilter.sharedMesh = _glassSlabMesh;
+                }
+            }
+
+            // 1. Header bar (y: -30..-132)
+            MakeText(panelRect, "AppTitle", 48f, -28f, 620f, 62f, "CineHDMI", 42, boldFont, ColTextPrimary, TextAnchor.MiddleLeft);
+            MakeText(panelRect, "AppSubtitle", 50f, -86f, 620f, 34f, "LIQUID GLASS CINEMA  ·  HANDS & CONTROLLERS", 20, regularFont, ColTextMuted, TextAnchor.MiddleLeft);
+
+            RectTransform pill = MakeSlicedBox(panelRect, "HdmiPill", 860f, -46f, 360f, 66f, UiSkinGenerator.CapsuleSprite, new Color(0.10f, 0.14f, 0.21f, 0.90f));
+            _hdmiPillBg = pill.GetComponent<Image>();
+            _hdmiPillDot = MakeDot(pill, "PillDot", 28f, -21f, 24f, ColAmber);
+            _hdmiPillText = MakeText(pill, "PillText", 62f, 0f, 282f, 66f, "NO HDMI SIGNAL", 24, boldFont, ColTextPrimary, TextAnchor.MiddleLeft);
+
+            MakePillButton(panelRect, "CloseBtn", 1244f, -46f, 188f, 66f, "Close", ColRose, () => SetOpen(false), out _);
+
+            // 2. Segmented 4-Tab Switcher (y: -146..-230)
+            RectTransform tabBar = MakeSlicedBox(panelRect, "TabBar", 40f, -146f, 1400f, 84f, UiSkinGenerator.CapsuleSprite, ColTabBar);
+            string[] tabLabels = { "Screen", "Occlusion", "Ambilight", "Display" };
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i;
+                float tx = 10f + i * 346f;
+                _tabButtons[i] = MakePillButton(tabBar, $"Tab_{tabLabels[i]}", tx, -10f, 340f, 64f, tabLabels[i], i == 0 ? ColAccent : new Color(0f, 0f, 0f, 0.01f), () => SelectTab(idx), out _tabTexts[i]);
+            }
+
+            // 3. Tab Content Cards (y: -252..-976, height 724)
+            _tabContainers[0] = BuildScreenTab();
+            _tabContainers[1] = BuildOcclusionTab();
+            _tabContainers[2] = BuildAmbilightTab();
+            _tabContainers[3] = BuildDisplayTab();
+
+            // 4. Persistent Footer Card (y: -1004..-1104)
+            RectTransform footCard = MakeSlicedBox(panelRect, "FooterCard", 40f, -1004f, 1400f, 100f, UiSkinGenerator.CardSprite, ColCard);
+            _btnHud = MakeDotToggleButton(footCard, "HudBtn", 24f, -14f, 290f, 72f, "HUD: ON", ColGreen, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.showPerformanceHud = !settingsStore.Current.showPerformanceHud;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtHud, out _dotHud);
+
+            MakePillButton(footCard, "ResetBtn", 336f, -14f, 280f, 72f, "Reset Defaults", ColBtn, () =>
+            {
+                settingsStore?.ResetToDefaults();
+                screenPlacement?.RecenterInFrontOfUser(savePose: true);
+            }, out _);
+
+            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0  ·  All 4 Phases Active", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
+
+            SelectTab(0);
+            SyncFromSettings();
+            RefreshDynamicLabels();
+        }
+
+        private GameObject BuildScreenTab()
+        {
+            RectTransform card = MakeSlicedBox(panelRect, "ScreenTabCard", 40f, -252f, 1400f, 724f, UiSkinGenerator.CardSprite, ColCard);
+            MakeText(card, "PlaceTitle", 36f, -24f, 560f, 44f, "SCREEN PLACEMENT & SHAPE", 24, boldFont, ColAccent, TextAnchor.MiddleLeft);
+            _mrukStatusText = MakeText(card, "MrukStatus", 620f, -24f, 744f, 44f, "MRUK initializing...", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
+
+            _btnSnapWall = MakePillButton(card, "SnapWallBtn", 36f, -92f, 428f, 96f, "Snap to Wall", ColAccent, () =>
+            {
+                if (screenPlacement == null) return;
+                if (screenPlacement.IsWallSnapModeActive) screenPlacement.CancelWallSnapMode();
+                else screenPlacement.StartWallSnapMode();
+                RefreshDynamicLabels();
+            }, out _txtSnapWall);
+
+            MakePillButton(card, "ScanRoomBtn", 486f, -92f, 428f, 96f, "Scan Room", ColBtn, () =>
+            {
+                screenPlacement?.RequestRoomScan();
+                RefreshDynamicLabels();
+            }, out _);
+
+            MakePillButton(card, "RecenterBtn", 936f, -92f, 428f, 96f, "Recenter", ColBtn, () =>
+            {
+                if (settingsStore != null && settingsStore.Current.lockScreen) return;
+                screenPlacement?.RecenterInFrontOfUser(savePose: true);
+            }, out _);
+
+            _sizeSlider = MakeModernSlider(card, "Size", 36f, -228f, 1328f, "Screen Size", 0.8f, 5.0f, 2.2f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.screenWidthMeters = val;
+                settingsStore.NotifyChanged();
+            }, out _sizeValueText);
+
+            _btnCurve = MakeDotToggleButton(card, "CurveBtn", 36f, -384f, 316f, 96f, "Flat", ColBtn, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.curvedScreen = !settingsStore.Current.curvedScreen;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtCurve, out _dotCurve);
+
+            _btnLock = MakeDotToggleButton(card, "LockBtn", 373f, -384f, 316f, 96f, "Unlocked", ColBtn, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.lockScreen = !settingsStore.Current.lockScreen;
+                if (settingsStore.Current.lockScreen) screenPlacement?.CancelWallSnapMode();
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtLock, out _dotLock);
+
+            _btnOverlay = MakeDotToggleButton(card, "OverlayBtn", 710f, -384f, 316f, 96f, "Overlay", ColGreen, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.useHardwareOverlay = !settingsStore.Current.useHardwareOverlay;
+                screenPlacement?.InvalidateOverlayTexture();
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtOverlay, out _dotOverlay);
+
+            _btnFlipY = MakeDotToggleButton(card, "FlipYBtn", 1047f, -384f, 317f, 96f, "Flip Y", ColBtn, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.userFlipY = !settingsStore.Current.userFlipY;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtFlipY, out _dotFlipY);
+
+            _radiusSlider = MakeModernSlider(card, "CurveRadius", 36f, -522f, 1328f, "Curve Radius", 1.8f, 6.0f, 3.2f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.curveRadiusMeters = val;
+                settingsStore.NotifyChanged();
+            }, out _radiusValueText);
+
+            return card.gameObject;
+        }
+
+        private GameObject BuildOcclusionTab()
+        {
+            RectTransform card = MakeSlicedBox(panelRect, "OcclusionTabCard", 40f, -252f, 1400f, 724f, UiSkinGenerator.CardSprite, ColCard);
+            MakeText(card, "OccTitle", 36f, -24f, 560f, 44f, "REAL-WORLD DEPTH OCCLUSION", 24, boldFont, ColAccent, TextAnchor.MiddleLeft);
+            _occStatusText = MakeText(card, "OccStatus", 620f, -24f, 744f, 44f, "Off (GPU Saved)", 22, boldFont, ColTextMuted, TextAnchor.MiddleRight);
+
+            MakeText(card, "OccModeLbl", 36f, -94f, 560f, 38f, "Occlusion Mode", 24, regularFont, ColTextPrimary, TextAnchor.MiddleLeft);
+            _btnOccOff = MakePillButton(card, "OccOffBtn", 36f, -142f, 428f, 96f, "Off", ColGreen, () => SetOcclusionMode(0), out _txtOccOff);
+            _btnOccHard = MakePillButton(card, "OccHardBtn", 486f, -142f, 428f, 96f, "Hard (Cutout)", ColBtn, () => SetOcclusionMode(1), out _txtOccHard);
+            _btnOccSoft = MakePillButton(card, "OccSoftBtn", 936f, -142f, 428f, 96f, "Soft (Blended)", ColBtn, () => SetOcclusionMode(2), out _txtOccSoft);
+
+            _btnRemoveHands = MakeDotToggleButton(card, "RemoveHandsBtn", 36f, -274f, 648f, 96f, "Remove Hands (Crisp Fingers)", ColBtn, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.removeHands = !settingsStore.Current.removeHands;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtRemoveHands, out _dotRemoveHands);
+
+            _btnMaskWall = MakeDotToggleButton(card, "MaskWallBtn", 716f, -274f, 648f, 96f, "Mask Wall Behind TV", ColGreen, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.maskWallBehindScreen = !settingsStore.Current.maskWallBehindScreen;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtMaskWall, out _dotMaskWall);
+
+            _depthBiasSlider = MakeModernSlider(card, "DepthBias", 36f, -412f, 1328f, "Environment Depth Bias (wall z-fighting guard)", 0.0f, 0.25f, 0.06f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.depthBias = val;
+                settingsStore.NotifyChanged();
+            }, out _depthBiasValueText);
+
+            MakeText(card, "OccPerfNote", 36f, -578f, 1328f, 92f,
+                "Performance note:  Off disables EnvironmentDepthManager and restores the hardware OVROverlay\n" +
+                "for maximum GPU headroom.  Hard/Soft switch to the 3D URP occluded shader so hands, controllers,\n" +
+                "and people naturally appear in front of the PlayStation screen.",
+                21, regularFont, ColTextMuted, TextAnchor.UpperLeft);
+
+            return card.gameObject;
+        }
+
+        private GameObject BuildAmbilightTab()
+        {
+            RectTransform card = MakeSlicedBox(panelRect, "AmbilightTabCard", 40f, -252f, 1400f, 724f, UiSkinGenerator.CardSprite, ColCard);
+            MakeText(card, "AmbTitle", 36f, -24f, 640f, 44f, "PHILIPS AMBILIGHT ROOM RELIGHTING", 24, boldFont, ColAccent, TextAnchor.MiddleLeft);
+            _ambStatusText = MakeText(card, "AmbStatus", 700f, -24f, 664f, 44f, "Active · 6 Zones", 22, boldFont, ColTextMuted, TextAnchor.MiddleRight);
+
+            // Row 1: Main toggle + quick room dimming presets
+            _btnAmbToggle = MakeDotToggleButton(card, "AmbToggleBtn", 36f, -86f, 428f, 88f, "Ambilight: ON", ColGreen, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.ambilightEnabled = !settingsStore.Current.ambilightEnabled;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _txtAmbToggle, out _dotAmbToggle);
+
+            MakePillButton(card, "AmbDimBtn", 486f, -86f, 428f, 88f, "Cinema Dim (35%)", ColBtn, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.passthroughBrightness = 0.35f;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _);
+
+            MakePillButton(card, "AmbBrightBtn", 936f, -86f, 428f, 88f, "Bright Room (100%)", ColBtn, () =>
+            {
+                if (settingsStore == null) return;
+                settingsStore.Current.passthroughBrightness = 1.0f;
+                settingsStore.NotifyChanged(immediateSave: true);
+            }, out _);
+
+            // Row 2-3: 4 sliders in compact 2x2 grid
+            _ambIntensitySlider = MakeModernSlider(card, "AmbIntensity", 36f, -206f, 640f, "Glow Intensity", 0.0f, 3.0f, 1.25f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightIntensity = val;
+                settingsStore.NotifyChanged();
+            }, out _ambIntensityValueText);
+
+            _ambRangeSlider = MakeModernSlider(card, "AmbRange", 724f, -206f, 640f, "Light Range / Throw", 1.0f, 8.0f, 4.2f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightRange = val;
+                settingsStore.NotifyChanged();
+            }, out _ambRangeValueText);
+
+            _ambSmoothingSlider = MakeModernSlider(card, "AmbSmooth", 36f, -356f, 640f, "Color Smoothing", 0.04f, 0.95f, 0.22f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.ambilightSmoothing = val;
+                settingsStore.NotifyChanged();
+            }, out _ambSmoothingValueText);
+
+            _ambRoomBrightSlider = MakeModernSlider(card, "AmbRoomBright", 724f, -356f, 640f, "Room Brightness", 0.1f, 1.0f, 1.0f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.passthroughBrightness = val;
+                settingsStore.NotifyChanged();
+            }, out _ambRoomBrightValueText);
+
+            // Row 4: Live 6-zone edge color swatch preview
+            MakeText(card, "AmbSwatchTitle", 36f, -526f, 640f, 34f, "LIVE EDGE ZONE COLORS (ASYNC GPU READBACK · 25 HZ)", 19, boldFont, ColTextMuted, TextAnchor.MiddleLeft);
+            string[] zoneLabels = { "TL", "TR", "LEFT", "RIGHT", "BL", "BR" };
+            for (int i = 0; i < AmbilightSampler.ZoneCount; i++)
+            {
+                float sx = 36f + i * 224f;
+                RectTransform sw = MakeSlicedBox(card, $"AmbSwatch_{zoneLabels[i]}", sx, -574f, 206f, 96f, UiSkinGenerator.CardSprite, new Color(0.12f, 0.15f, 0.22f, 1f));
+                _ambSwatches[i] = sw.GetComponent<Image>();
+                MakeText(sw, "Lbl", 0f, 0f, 206f, 96f, zoneLabels[i], 22, boldFont, new Color(1f, 1f, 1f, 0.88f), TextAnchor.MiddleCenter);
+            }
+
+            return card.gameObject;
+        }
+
+        private GameObject BuildDisplayTab()
+        {
+            RectTransform card = MakeSlicedBox(panelRect, "DisplayTabCard", 40f, -252f, 1400f, 724f, UiSkinGenerator.CardSprite, ColCard);
+            MakeText(card, "DispTitle", 36f, -24f, 560f, 44f, "DISPLAY, PASSTHROUGH & AUDIO", 24, boldFont, ColAccent, TextAnchor.MiddleLeft);
+
+            _ptBrightnessSlider = MakeModernSlider(card, "PtBright", 36f, -92f, 1328f, "Real Room (Passthrough) Brightness", 0.1f, 1.0f, 1.0f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.passthroughBrightness = val;
+                settingsStore.NotifyChanged();
+            }, out _ptBrightnessValueText);
+
+            _sharpnessSlider = MakeModernSlider(card, "Sharpness", 36f, -228f, 1328f, "3D URP Contrast Sharpening (CAS)", 0.0f, 1.0f, 0.62f, val =>
+            {
+                if (_suppressCallbacks || settingsStore == null) return;
+                settingsStore.Current.sharpness = val;
+                settingsStore.NotifyChanged();
+            }, out _sharpnessValueText);
+
+            MakeText(card, "ResPresetLbl", 36f, -366f, 640f, 36f, "3D Eye Resolution (sharpness when Occlusion ON)", 23, regularFont, ColTextPrimary, TextAnchor.MiddleLeft);
+            _btnRes125 = MakePillButton(card, "Res125Btn", 36f, -412f, 428f, 84f, "1.25x Perf", ColBtn, () => SetRenderScale(1.25f), out _txtRes125);
+            _btnRes155 = MakePillButton(card, "Res155Btn", 486f, -412f, 428f, 84f, "1.55x Crisp", ColAccent, () => SetRenderScale(1.55f), out _txtRes155);
+            _btnRes175 = MakePillButton(card, "Res175Btn", 936f, -412f, 428f, 84f, "1.75x Ultra", ColBtn, () => SetRenderScale(1.75f), out _txtRes175);
+
+            _btnAudio = MakePillButton(card, "AudioBtn", 36f, -522f, 428f, 92f, "Audio: ON", ColGreen, () =>
+            {
+                uvcBridge?.ToggleMute();
+                RefreshDynamicLabels();
+            }, out _txtAudio);
+
+            _btnTestPattern = MakePillButton(card, "TestBtn", 486f, -522f, 428f, 92f, "Test Pattern", ColBtn, () =>
+            {
+                screenPlacement?.ToggleForceTestPattern();
+                RefreshDynamicLabels();
+            }, out _txtTestPattern);
+
+            MakePillButton(card, "RetryUsbBtn", 936f, -522f, 428f, 92f, "Retry USB", ColBtn, () =>
+            {
+                permissionCoordinator?.RequestMissingPermissions();
+                uvcBridge?.RetryConnection();
+                RefreshDynamicLabels();
+            }, out _);
+
+            MakeText(card, "DispHint", 36f, -632f, 1328f, 64f,
+                "Shortcuts: [Y] / Left Mid-Pinch opens Controls · [X] HUD · [B] Mute · [A] Retry USB · Grip drags screen",
+                20, regularFont, ColTextMuted, TextAnchor.UpperLeft);
+
+            return card.gameObject;
+        }
+
+        private void SetOcclusionMode(int mode)
+        {
+            if (settingsStore == null) return;
+            settingsStore.Current.occlusionMode = mode;
+            settingsStore.NotifyChanged(immediateSave: true);
+        }
+
+        private void SetRenderScale(float scale)
+        {
+            if (settingsStore == null) return;
+            settingsStore.Current.renderScale = scale;
+            settingsStore.NotifyChanged(immediateSave: true);
+        }
+
+        private void SyncFromSettings()
+        {
+            if (!_built || settingsStore == null) return;
+            AppSettings s = settingsStore.Current;
+            _suppressCallbacks = true;
+
+            if (_sizeSlider != null) _sizeSlider.value = s.screenWidthMeters;
+            if (_sizeValueText != null) _sizeValueText.text = $"{s.screenWidthMeters:F2} m";
+
+            if (_radiusSlider != null)
+            {
+                _radiusSlider.value = s.curveRadiusMeters;
+                _radiusSlider.interactable = s.curvedScreen;
+            }
+            if (_radiusValueText != null)
+            {
+                _radiusValueText.text = s.curvedScreen ? $"{s.curveRadiusMeters:F1} m" : "Flat Mode";
+                _radiusValueText.color = s.curvedScreen ? ColAccent : ColTextMuted;
+            }
+
+            if (_ptBrightnessSlider != null) _ptBrightnessSlider.value = s.passthroughBrightness;
+            if (_ptBrightnessValueText != null) _ptBrightnessValueText.text = $"{Mathf.RoundToInt(s.passthroughBrightness * 100f)}%";
+
+            if (_sharpnessSlider != null) _sharpnessSlider.value = s.sharpness;
+            if (_sharpnessValueText != null) _sharpnessValueText.text = $"{Mathf.RoundToInt(s.sharpness * 100f)}%";
+
+            if (_depthBiasSlider != null) _depthBiasSlider.value = s.depthBias;
+            if (_depthBiasValueText != null) _depthBiasValueText.text = $"{s.depthBias:F3} m";
+
+            if (_ambIntensitySlider != null) _ambIntensitySlider.value = s.ambilightIntensity;
+            if (_ambIntensityValueText != null) _ambIntensityValueText.text = $"{s.ambilightIntensity:F2}x";
+            if (_ambRangeSlider != null) _ambRangeSlider.value = s.ambilightRange;
+            if (_ambRangeValueText != null) _ambRangeValueText.text = $"{s.ambilightRange:F1} m";
+            if (_ambSmoothingSlider != null) _ambSmoothingSlider.value = s.ambilightSmoothing;
+            if (_ambSmoothingValueText != null) _ambSmoothingValueText.text = $"{Mathf.RoundToInt(s.ambilightSmoothing * 100f)}%";
+            if (_ambRoomBrightSlider != null) _ambRoomBrightSlider.value = s.passthroughBrightness;
+            if (_ambRoomBrightValueText != null) _ambRoomBrightValueText.text = $"{Mathf.RoundToInt(s.passthroughBrightness * 100f)}%";
+
+            SetToggleVisual(_btnAmbToggle, _txtAmbToggle, _dotAmbToggle, s.ambilightEnabled ? "Ambilight: ON" : "Ambilight: OFF", s.ambilightEnabled ? ColGreen : ColBtn, s.ambilightEnabled);
+
+            SetToggleVisual(_btnCurve, _txtCurve, _dotCurve, s.curvedScreen ? "Curved" : "Flat", s.curvedScreen ? ColAccent : ColBtn, s.curvedScreen);
+            SetToggleVisual(_btnLock, _txtLock, _dotLock, s.lockScreen ? "Locked" : "Unlocked", s.lockScreen ? ColAmber : ColBtn, s.lockScreen);
+            bool occActive = s.occlusionMode > 0;
+            bool overlayActive = s.useHardwareOverlay && !s.curvedScreen && !occActive;
+            SetToggleVisual(_btnOverlay, _txtOverlay, _dotOverlay, overlayActive ? "Overlay Quad" : (occActive ? "3D (Occlusion)" : "3D URP"), overlayActive ? ColGreen : ColBtn, overlayActive);
+            SetToggleVisual(_btnFlipY, _txtFlipY, _dotFlipY, s.userFlipY ? "Flip Y: ON" : "Flip Y: OFF", s.userFlipY ? ColAmber : ColBtn, s.userFlipY);
+            SetToggleVisual(_btnHud, _txtHud, _dotHud, s.showPerformanceHud ? "HUD: ON" : "HUD: OFF", s.showPerformanceHud ? ColGreen : ColBtn, s.showPerformanceHud);
+
+            // Occlusion tab state
+            SetButtonVisual(_btnOccOff, _txtOccOff, "Off", s.occlusionMode == 0 ? ColGreen : ColBtn);
+            SetButtonVisual(_btnOccHard, _txtOccHard, "Hard (Cutout)", s.occlusionMode == 1 ? ColAccent : ColBtn);
+            SetButtonVisual(_btnOccSoft, _txtOccSoft, "Soft (Blended)", s.occlusionMode == 2 ? ColAccent : ColBtn);
+            SetButtonVisual(_btnRes125, _txtRes125, "1.25x Perf", Mathf.Abs(s.renderScale - 1.25f) < 0.1f ? ColAccent : ColBtn);
+            SetButtonVisual(_btnRes155, _txtRes155, "1.55x Crisp", Mathf.Abs(s.renderScale - 1.55f) < 0.1f ? ColAccent : ColBtn);
+            SetButtonVisual(_btnRes175, _txtRes175, "1.75x Ultra", Mathf.Abs(s.renderScale - 1.75f) < 0.1f ? ColAccent : ColBtn);
+            SetToggleVisual(_btnRemoveHands, _txtRemoveHands, _dotRemoveHands, s.removeHands ? "Remove Hands: ON" : "Remove Hands: OFF", s.removeHands ? ColAccent : ColBtn, s.removeHands);
+            SetToggleVisual(_btnMaskWall, _txtMaskWall, _dotMaskWall, s.maskWallBehindScreen ? "Mask Wall Behind TV: ON" : "Mask Wall Behind TV: OFF", s.maskWallBehindScreen ? ColGreen : ColBtn, s.maskWallBehindScreen);
+
+            _suppressCallbacks = false;
+        }
+
+        private void RefreshDynamicLabels()
+        {
+            if (!_built) return;
+            bool live = screenPlacement != null && screenPlacement.IsShowingLiveHdmi;
+            if (_hdmiPillBg != null) _hdmiPillBg.color = live ? new Color(0.14f, 0.56f, 0.34f, 0.48f) : new Color(0.65f, 0.42f, 0.12f, 0.48f);
+            if (_hdmiPillDot != null) _hdmiPillDot.color = live ? new Color(0.18f, 0.96f, 0.48f, 1f) : new Color(1.0f, 0.65f, 0.15f, 1f);
+            if (_hdmiPillText != null)
+            {
+                if (live && uvcBridge != null)
+                    _hdmiPillText.text = $"LIVE  {uvcBridge.MeasuredCaptureFps} fps";
+                else if (screenPlacement != null && screenPlacement.ForceTestPattern)
+                    _hdmiPillText.text = "TEST PATTERN";
+                else
+                    _hdmiPillText.text = "NO HDMI SIGNAL";
+            }
+
+            if (_mrukStatusText != null && screenPlacement != null)
+            {
+                _mrukStatusText.text = screenPlacement.IsWallSnapModeActive
+                    ? "Aim at a wall & pull Trigger / Pinch"
+                    : screenPlacement.MrukStatus;
+            }
+
+            if (_occStatusText != null && occlusionController != null)
+            {
+                _occStatusText.text = occlusionController.StatusLabel;
+                _occStatusText.color = occlusionController.IsOcclusionActive
+                    ? (occlusionController.IsDepthAvailable ? new Color(0.22f, 0.92f, 0.56f, 1f) : ColAmber)
+                    : ColTextMuted;
+            }
+
+            if (_ambStatusText != null && relightingController != null)
+            {
+                _ambStatusText.text = relightingController.StatusLabel;
+                bool ambOn = settingsStore != null && settingsStore.Current.ambilightEnabled;
+                _ambStatusText.color = ambOn ? new Color(0.22f, 0.92f, 0.56f, 1f) : ColTextMuted;
+            }
+
+            if (relightingController != null)
+            {
+                for (int i = 0; i < AmbilightSampler.ZoneCount; i++)
+                {
+                    if (_ambSwatches[i] == null) continue;
+                    Color c = relightingController.GetCurrentLightColor(i);
+                    _ambSwatches[i].color = new Color(
+                        Mathf.Clamp01(c.r + 0.08f),
+                        Mathf.Clamp01(c.g + 0.08f),
+                        Mathf.Clamp01(c.b + 0.08f),
+                        0.95f);
+                }
+            }
+
+            bool aiming = screenPlacement != null && screenPlacement.IsWallSnapModeActive;
+            SetButtonVisual(_btnSnapWall, _txtSnapWall, aiming ? "Cancel Snap" : "Snap to Wall", aiming ? ColAmber : ColAccent);
+
+            bool muted = uvcBridge != null && uvcBridge.IsAudioMuted;
+            SetButtonVisual(_btnAudio, _txtAudio, muted ? "Audio: MUTED" : "Audio: ON", muted ? ColRose : ColGreen);
+
+            bool testOn = screenPlacement != null && screenPlacement.ForceTestPattern;
+            SetButtonVisual(_btnTestPattern, _txtTestPattern, testOn ? "Test Pattern: ON" : "Test Pattern: OFF", testOn ? ColAmber : ColBtn);
+        }
+
+        private void SetButtonVisual(Button btn, Text txt, string label, Color color)
+        {
+            if (txt != null) txt.text = label;
+            if (btn != null && btn.targetGraphic != null)
+            {
+                btn.targetGraphic.color = color;
+                xrUiPointer?.CacheBaseColor(btn);
+            }
+        }
+
+        private void SetToggleVisual(Button btn, Text txt, Image dot, string label, Color color, bool active)
+        {
+            SetButtonVisual(btn, txt, label, color);
+            if (dot != null)
+            {
+                dot.color = active ? new Color(1f, 1f, 1f, 0.96f) : ColDotInactive;
+            }
+        }
+
+        private RectTransform MakeSlicedBox(RectTransform parent, string name, float x, float y, float w, float h, Sprite sprite, Color color)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+            var img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+            img.color = color;
+            return rt;
+        }
+
+        private Image MakeDot(RectTransform parent, string name, float x, float y, float diameter, Color color)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(diameter, diameter);
+            var img = go.AddComponent<Image>();
+            img.sprite = UiSkinGenerator.CircleKnobSprite;
+            img.color = color;
+            return img;
+        }
+
+        private Text MakeText(RectTransform parent, string name, float x, float y, float w, float h, string content, int size, Font font, Color color, TextAnchor align)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+            var txt = go.AddComponent<Text>();
+            txt.font = font;
+            txt.fontSize = size;
+            txt.color = color;
+            txt.alignment = align;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.text = content;
+            var shadow = go.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.42f);
+            shadow.effectDistance = new Vector2(0f, -2f);
+            return txt;
+        }
+
+        private Button MakePillButton(RectTransform parent, string name, float x, float y, float w, float h, string label, Color color, UnityEngine.Events.UnityAction onClick, out Text labelOut)
+        {
+            RectTransform rt = MakeSlicedBox(parent, name, x, y, w, h, UiSkinGenerator.PillButtonSprite, color);
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = rt.GetComponent<Image>();
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(onClick);
+            labelOut = MakeText(rt, "Label", 0f, 0f, w, h, label, 25, boldFont, ColTextPrimary, TextAnchor.MiddleCenter);
+            return btn;
+        }
+
+        private Button MakeDotToggleButton(RectTransform parent, string name, float x, float y, float w, float h, string label, Color color, UnityEngine.Events.UnityAction onClick, out Text labelOut, out Image dotOut)
+        {
+            RectTransform rt = MakeSlicedBox(parent, name, x, y, w, h, UiSkinGenerator.PillButtonSprite, color);
+            var btn = rt.gameObject.AddComponent<Button>();
+            btn.targetGraphic = rt.GetComponent<Image>();
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(onClick);
+            dotOut = MakeDot(rt, "Dot", 22f, -(h - 22f) * 0.5f, 22f, ColDotInactive);
+            labelOut = MakeText(rt, "Label", 52f, 0f, w - 64f, h, label, 23, boldFont, ColTextPrimary, TextAnchor.MiddleCenter);
+            return btn;
+        }
+
+        private Slider MakeModernSlider(RectTransform parent, string name, float x, float y, float w, string label, float min, float max, float value, UnityEngine.Events.UnityAction<float> onChanged, out Text valueText)
+        {
+            MakeText(parent, name + "_Lbl", x, y, w * 0.72f, 40f, label, 24, regularFont, ColTextPrimary, TextAnchor.MiddleLeft);
+            valueText = MakeText(parent, name + "_Val", x + w - 180f, y, 180f, 40f, "", 25, boldFont, ColAccent, TextAnchor.MiddleRight);
+
+            float hitH = 62f;
+            var sldGo = new GameObject(name + "_Slider");
+            sldGo.transform.SetParent(parent, false);
+            var srt = sldGo.AddComponent<RectTransform>();
+            srt.anchorMin = new Vector2(0f, 1f);
+            srt.anchorMax = new Vector2(0f, 1f);
+            srt.pivot = new Vector2(0f, 1f);
+            srt.anchoredPosition = new Vector2(x, y - 46f);
+            srt.sizeDelta = new Vector2(w, hitH);
+
+            var hitImg = sldGo.AddComponent<Image>();
+            hitImg.color = new Color(1f, 1f, 1f, 0.004f);
+
+            RectTransform track = MakeSlicedBox(srt, "Track", 0f, -(hitH - 18f) * 0.5f, w, 18f, UiSkinGenerator.CapsuleSprite, ColTrack);
+            track.GetComponent<Image>().raycastTarget = false;
+
+            var fillArea = new GameObject("FillArea");
+            fillArea.transform.SetParent(track, false);
+            var fart = fillArea.AddComponent<RectTransform>();
+            fart.anchorMin = Vector2.zero;
+            fart.anchorMax = Vector2.one;
+            fart.offsetMin = Vector2.zero;
+            fart.offsetMax = Vector2.zero;
+
+            var fill = new GameObject("Fill");
+            fill.transform.SetParent(fillArea.transform, false);
+            var frt = fill.AddComponent<RectTransform>();
+            frt.anchorMin = Vector2.zero;
+            frt.anchorMax = Vector2.one;
+            frt.offsetMin = Vector2.zero;
+            frt.offsetMax = Vector2.zero;
+            var fillImg = fill.AddComponent<Image>();
+            fillImg.sprite = UiSkinGenerator.CapsuleSprite;
+            fillImg.type = Image.Type.Sliced;
+            fillImg.color = ColAccent;
+
+            var handleArea = new GameObject("HandleArea");
+            handleArea.transform.SetParent(srt, false);
+            var hart = handleArea.AddComponent<RectTransform>();
+            hart.anchorMin = Vector2.zero;
+            hart.anchorMax = Vector2.one;
+            hart.offsetMin = new Vector2(18f, 0f);
+            hart.offsetMax = new Vector2(-18f, 0f);
+
+            var handle = new GameObject("Handle");
+            handle.transform.SetParent(handleArea.transform, false);
+            var hrt = handle.AddComponent<RectTransform>();
+            hrt.sizeDelta = new Vector2(44f, 44f);
+            var hImg = handle.AddComponent<Image>();
+            hImg.sprite = UiSkinGenerator.CircleKnobSprite;
+            hImg.color = Color.white;
+
+            var slider = sldGo.AddComponent<Slider>();
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.value = value;
+            slider.fillRect = frt;
+            slider.handleRect = hrt;
+            slider.targetGraphic = hImg;
+            slider.transition = Selectable.Transition.None;
+            slider.onValueChanged.AddListener(onChanged);
+            return slider;
+        }
+    }
+}
