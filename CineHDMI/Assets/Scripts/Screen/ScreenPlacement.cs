@@ -18,8 +18,6 @@ namespace CineHDMI.Screen
     public sealed class ScreenPlacement : MonoBehaviour
     {
         private const float WallRayMaxDistance = 12f;
-        private const float MinGrabDistance = 0.65f;
-        private const float MaxGrabDistance = 7.5f;
         private const float DefaultSpawnDistance = 2.4f;
 
         [Header("Scene References")]
@@ -56,12 +54,6 @@ namespace CineHDMI.Screen
         private RaycastHit _lastWallHit;
         private MRUKAnchor _lastWallHitAnchor;
 
-        // Grab state
-        private bool _isGrabbing;
-        private float _grabDistance;
-        private Vector3 _grabOffset;
-        private bool _grabbedWithRightHand;
-
         private string _transientNotice = string.Empty;
         private float _transientNoticeUntil;
 
@@ -95,7 +87,7 @@ namespace CineHDMI.Screen
         public MRUKAnchor SnappedWallAnchor { get; private set; }
         public bool IsWallSnapModeActive => _wallSnapModeActive;
         public bool HasValidWallAimHit => _wallSnapModeActive && _hasWallHit;
-        public bool IsGrabbing => _isGrabbing;
+        public bool IsGrabbing => false;
         public bool IsScreenLocked => settingsStore != null && settingsStore.Current.lockScreen;
 
         public string ActiveNotice => Time.unscaledTime < _transientNoticeUntil ? _transientNotice : string.Empty;
@@ -455,182 +447,32 @@ namespace CineHDMI.Screen
 
         private void HandleShortcutsAndPlacement()
         {
-            AppSettings s = settingsStore != null ? settingsStore.Current : null;
             bool panelBlocking = xrUiPointer != null && xrUiPointer.IsUiBlocking;
 
-            // Cancel wall-snap if B pressed while aiming
-            if (_wallSnapModeActive && OVRInput.GetDown(OVRInput.Button.Two))
+            if (!_wallSnapModeActive)
+            {
+                if (wallSnapReticle != null && wallSnapReticle.activeSelf)
+                {
+                    wallSnapReticle.SetActive(false);
+                }
+                return;
+            }
+
+            // While wall-snap aim mode is active: [B] cancels, [A] (controller) or Pinch/Trigger confirms
+            if (OVRInput.GetDown(OVRInput.Button.Two))
             {
                 CancelWallSnapMode();
                 ShowNotice("Wall snap canceled");
                 return;
             }
 
-            if (_wallSnapModeActive)
+            UpdateWallSnapAim();
+
+            bool isHand = xrUiPointer != null && xrUiPointer.ActiveIsHand;
+            if (!panelBlocking && Time.unscaledTime >= _wallSnapArmTime && !isHand && OVRInput.GetDown(OVRInput.Button.One))
             {
-                UpdateWallSnapAim();
-            }
-            else if (wallSnapReticle != null && wallSnapReticle.activeSelf)
-            {
-                wallSnapReticle.SetActive(false);
-            }
-
-            // Controller shortcuts (note: Y / Start are reserved for SettingsPanelController toggle)
-            if (!panelBlocking)
-            {
-                if (OVRInput.GetDown(OVRInput.Button.One)) // A: Confirm wall snap or retry USB/permissions
-                {
-                    if (_wallSnapModeActive)
-                    {
-                        if (_hasWallHit) ConfirmWallSnap();
-                        else ShowNotice("Point at a scanned wall first");
-                    }
-                    else
-                    {
-                        permissionCoordinator?.RequestMissingPermissions();
-                        uvcBridge?.RetryConnection();
-                    }
-                }
-
-                if (OVRInput.GetDown(OVRInput.Button.Two)) // B: Mute / unmute HDMI audio
-                {
-                    uvcBridge?.ToggleMute();
-                }
-
-                if (OVRInput.GetDown(OVRInput.Button.Three) && s != null) // X: Toggle Performance HUD
-                {
-                    s.showPerformanceHud = !s.showPerformanceHud;
-                    settingsStore.NotifyChanged();
-                }
-
-                if (OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick) && s != null) // Left Stick Click: Flip Y
-                {
-                    s.userFlipY = !s.userFlipY;
-                    settingsStore.NotifyChanged();
-                }
-
-                if (OVRInput.GetDown(OVRInput.Button.SecondaryThumbstick) && s != null) // Right Stick Click: Overlay / 3D
-                {
-                    s.useHardwareOverlay = !s.useHardwareOverlay;
-                    _lastOverlayTex = null;
-                    settingsStore.NotifyChanged();
-                }
-            }
-
-            if (s == null || s.lockScreen)
-            {
-                _isGrabbing = false;
-                return;
-            }
-
-            // Handle free Grip-Grab moving when not aiming at panel or snapping
-            if (!_wallSnapModeActive && !panelBlocking)
-            {
-                HandleGripGrab(s);
-            }
-            else
-            {
-                _isGrabbing = false;
-            }
-
-            // Thumbstick fine move & resize (only when not hovering panel and not wall-aiming)
-            if (!_wallSnapModeActive && !panelBlocking && !_isGrabbing && screenRoot != null)
-            {
-                bool changed = false;
-                Vector2 rightStick = OVRInput.Get(OVRInput.Axis2D.SecondaryThumbstick);
-                if (Mathf.Abs(rightStick.x) > 0.15f)
-                {
-                    s.screenWidthMeters = Mathf.Clamp(
-                        s.screenWidthMeters + rightStick.x * 1.4f * Time.unscaledDeltaTime,
-                        0.8f,
-                        5.0f);
-                    changed = true;
-                }
-                if (Mathf.Abs(rightStick.y) > 0.15f)
-                {
-                    screenRoot.position += screenRoot.forward * (rightStick.y * 1.5f * Time.unscaledDeltaTime);
-                    s.SetSavedPose(screenRoot.position, screenRoot.rotation, false);
-                    SnappedWallAnchor = null;
-                    changed = true;
-                }
-
-                Vector2 leftStick = OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick);
-                if (Mathf.Abs(leftStick.y) > 0.15f || Mathf.Abs(leftStick.x) > 0.15f)
-                {
-                    Vector3 delta = screenRoot.right * (leftStick.x * 1.0f * Time.unscaledDeltaTime) +
-                                    Vector3.up * (leftStick.y * 1.0f * Time.unscaledDeltaTime);
-                    screenRoot.position += delta;
-                    s.SetSavedPose(screenRoot.position, screenRoot.rotation, false);
-                    SnappedWallAnchor = null;
-                    changed = true;
-                }
-
-                if (changed)
-                {
-                    settingsStore.NotifyChanged();
-                }
-            }
-        }
-
-        private void HandleGripGrab(AppSettings s)
-        {
-            bool rightGripDown = OVRInput.GetDown(OVRInput.Button.SecondaryHandTrigger);
-            bool leftGripDown = OVRInput.GetDown(OVRInput.Button.PrimaryHandTrigger);
-            bool rightGripHeld = OVRInput.Get(OVRInput.Button.SecondaryHandTrigger);
-            bool leftGripHeld = OVRInput.Get(OVRInput.Button.PrimaryHandTrigger);
-
-            if (!_isGrabbing && (rightGripDown || leftGripDown) && screenCollider != null)
-            {
-                bool useRight = rightGripDown;
-                if (xrUiPointer != null && xrUiPointer.TryGetControllerRay(useRight, out Ray grabRay))
-                {
-                    if (screenCollider.Raycast(grabRay, out RaycastHit hit, 10f))
-                    {
-                        _isGrabbing = true;
-                        _grabbedWithRightHand = useRight;
-                        _grabDistance = Mathf.Clamp(hit.distance, MinGrabDistance, MaxGrabDistance);
-                        _grabOffset = screenRoot.position - grabRay.GetPoint(_grabDistance);
-                        SnappedWallAnchor = null;
-                    }
-                }
-            }
-
-            if (_isGrabbing)
-            {
-                bool stillHeld = _grabbedWithRightHand ? rightGripHeld : leftGripHeld;
-                if (!stillHeld)
-                {
-                    _isGrabbing = false;
-                    s.SetSavedPose(screenRoot.position, screenRoot.rotation, false);
-                    settingsStore.NotifyChanged(immediateSave: true);
-                    return;
-                }
-
-                Vector2 stick = _grabbedWithRightHand
-                    ? OVRInput.Get(OVRInput.Axis2D.SecondaryThumbstick)
-                    : OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick);
-                if (Mathf.Abs(stick.y) > 0.15f)
-                {
-                    _grabDistance = Mathf.Clamp(_grabDistance + stick.y * 1.8f * Time.unscaledDeltaTime, MinGrabDistance, MaxGrabDistance);
-                }
-
-                if (xrUiPointer != null && xrUiPointer.TryGetControllerRay(_grabbedWithRightHand, out Ray ray))
-                {
-                    Vector3 targetPos = ray.GetPoint(_grabDistance) + _grabOffset;
-                    screenRoot.position = Vector3.Lerp(screenRoot.position, targetPos, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
-
-                    if (Camera.main != null)
-                    {
-                        Vector3 awayFromUser = Vector3.ProjectOnPlane(screenRoot.position - Camera.main.transform.position, Vector3.up);
-                        if (awayFromUser.sqrMagnitude > 0.001f)
-                        {
-                            screenRoot.rotation = Quaternion.Slerp(
-                                screenRoot.rotation,
-                                Quaternion.LookRotation(awayFromUser.normalized, Vector3.up),
-                                1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
-                        }
-                    }
-                }
+                if (_hasWallHit) ConfirmWallSnap();
+                else ShowNotice("Point at a scanned wall first");
             }
         }
 
@@ -734,7 +576,7 @@ namespace CineHDMI.Screen
             _wallSnapModeActive = true;
             _hasWallHit = false;
             _wallSnapArmTime = Time.unscaledTime + 0.25f;
-            ShowNotice("Aim at a wall & pull Trigger / Pinch ([B] cancels)");
+            ShowNotice("Aim at a wall & Pinch (or [A] Confirm · [B] Cancel)");
         }
 
         public void CancelWallSnapMode()

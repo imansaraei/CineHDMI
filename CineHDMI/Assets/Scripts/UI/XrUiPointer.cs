@@ -40,6 +40,7 @@ namespace CineHDMI.UI
         public bool IsPointerOverPanel { get; private set; }
         public bool IsPointerOverBubble { get; private set; }
         public bool IsUiBlocking => IsPointerOverPanel || IsPointerOverBubble;
+        public bool ActiveIsHand => _activeIsHand;
         public OVRHand LeftHand => leftHand;
         public OVRHand RightHand => rightHand;
 
@@ -150,7 +151,6 @@ namespace CineHDMI.UI
             UpdateActiveRayAndSelect();
             bool panelOpen = targetCanvas != null && targetCanvas.gameObject.activeInHierarchy && panelRect != null;
             bool wallAim = screenPlacement != null && screenPlacement.IsWallSnapModeActive;
-            bool grabbing = screenPlacement != null && screenPlacement.IsGrabbing;
 
             IsPointerOverPanel = false;
             Vector3 hitPoint = Vector3.zero;
@@ -210,7 +210,7 @@ namespace CineHDMI.UI
             }
             IsPointerOverBubble = bubbleHit;
 
-            bool showBeam = _hasActiveRay && (panelOpen || wallAim || grabbing || bubbleHit || nearDock);
+            bool showBeam = _hasActiveRay && (panelOpen || wallAim || bubbleHit || nearDock);
             if (_laser != null)
             {
                 _laser.enabled = showBeam;

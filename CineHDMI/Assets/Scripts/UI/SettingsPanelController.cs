@@ -20,22 +20,21 @@ namespace CineHDMI.UI
         private const float PanelTargetScale = 0.00042f; // ~62 cm x 48 cm
         private const float PanelSpawnDistance = 0.74f;
         private const float PanelSpawnYOffset = -0.05f;
-        private const float MidPinchHoldSeconds = 0.25f;
-        private const float ToggleCooldownSeconds = 0.8f;
+        private const float ToggleCooldownSeconds = 0.45f;
         private const float OpenAnimDuration = 0.14f;
 
-        // Apple Liquid Glass Optical Palette (matching Starphire cinema glass slab)
-        private static readonly Color ColCard = new Color(0.76f, 0.88f, 0.96f, 0.14f);
-        private static readonly Color ColTabBar = new Color(0.76f, 0.88f, 0.96f, 0.16f);
-        private static readonly Color ColBtn = new Color(0.84f, 0.93f, 1.0f, 0.22f);
-        private static readonly Color ColAccent = new Color(0.24f, 0.76f, 0.98f, 0.86f);
-        private static readonly Color ColGreen = new Color(0.18f, 0.78f, 0.46f, 0.86f);
-        private static readonly Color ColAmber = new Color(0.94f, 0.62f, 0.16f, 0.88f);
-        private static readonly Color ColRose = new Color(0.88f, 0.28f, 0.36f, 0.84f);
-        private static readonly Color ColTrack = new Color(0.82f, 0.91f, 0.98f, 0.24f);
+        // Fluid Glass Palette (crystal-clear refractive glass + lavender & mint liquid pills)
+        private static readonly Color ColCard = new Color(0.96f, 0.97f, 1.0f, 0.30f);
+        private static readonly Color ColTabBar = new Color(0.96f, 0.97f, 1.0f, 0.32f);
+        private static readonly Color ColBtn = new Color(0.96f, 0.97f, 1.0f, 0.42f);
+        private static readonly Color ColAccent = new Color(0.70f, 0.54f, 0.98f, 0.86f);
+        private static readonly Color ColGreen = new Color(0.42f, 0.88f, 0.56f, 0.86f);
+        private static readonly Color ColAmber = new Color(0.98f, 0.72f, 0.42f, 0.86f);
+        private static readonly Color ColRose = new Color(0.95f, 0.46f, 0.54f, 0.84f);
+        private static readonly Color ColTrack = new Color(0.96f, 0.97f, 1.0f, 0.34f);
         private static readonly Color ColTextPrimary = Color.white;
-        private static readonly Color ColTextMuted = new Color(0.82f, 0.90f, 0.97f, 0.92f);
-        private static readonly Color ColDotInactive = new Color(0.74f, 0.84f, 0.92f, 0.62f);
+        private static readonly Color ColTextMuted = new Color(0.92f, 0.94f, 0.98f, 0.92f);
+        private static readonly Color ColDotInactive = new Color(0.88f, 0.90f, 0.96f, 0.58f);
 
         [SerializeField] private Canvas panelCanvas;
         [SerializeField] private RectTransform panelRect;
@@ -53,7 +52,6 @@ namespace CineHDMI.UI
         private bool _built;
         private bool _suppressCallbacks;
         private int _activeTab;
-        private float _midPinchTimer;
         private float _nextAllowedToggleTime;
         private float _nextStatusRefresh;
         private float _openAnimProgress = 1f;
@@ -210,26 +208,17 @@ namespace CineHDMI.UI
         {
             if (Time.unscaledTime < _nextAllowedToggleTime) return;
 
-            if (OVRInput.GetDown(OVRInput.Button.Four) || OVRInput.GetDown(OVRInput.Button.Start))
+            OVRInput.Controller active = OVRInput.GetActiveController();
+            bool hasController = (active & (OVRInput.Controller.RTouch | OVRInput.Controller.LTouch | OVRInput.Controller.Touch)) != 0;
+            if (!hasController) return;
+
+            bool wallSnapActive = screenPlacement != null && screenPlacement.IsWallSnapModeActive;
+            // Right controller [B] or Left controller [Y] toggles menu (when not canceling wall snap with [B])
+            bool toggleB = !wallSnapActive && OVRInput.GetDown(OVRInput.Button.Two);
+            bool toggleY = OVRInput.GetDown(OVRInput.Button.Four);
+            if (toggleB || toggleY)
             {
                 TogglePanel();
-                return;
-            }
-
-            OVRHand leftHand = xrUiPointer != null ? xrUiPointer.LeftHand : null;
-            if (leftHand != null && leftHand.IsTracked && !leftHand.IsSystemGestureInProgress &&
-                leftHand.GetFingerIsPinching(OVRHand.HandFinger.Middle))
-            {
-                _midPinchTimer += Time.unscaledDeltaTime;
-                if (_midPinchTimer >= MidPinchHoldSeconds)
-                {
-                    _midPinchTimer = 0f;
-                    TogglePanel();
-                }
-            }
-            else
-            {
-                _midPinchTimer = 0f;
             }
         }
 
@@ -339,8 +328,7 @@ namespace CineHDMI.UI
             }
 
             // 1. Header bar (y: -30..-132)
-            MakeText(panelRect, "AppTitle", 48f, -28f, 620f, 62f, "CineHDMI", 42, boldFont, ColTextPrimary, TextAnchor.MiddleLeft);
-            MakeText(panelRect, "AppSubtitle", 50f, -86f, 620f, 34f, "LIQUID GLASS CINEMA  ·  HANDS & CONTROLLERS", 20, regularFont, ColTextMuted, TextAnchor.MiddleLeft);
+            MakeText(panelRect, "AppTitle", 48f, -40f, 620f, 70f, "CineHDMI", 46, boldFont, ColTextPrimary, TextAnchor.MiddleLeft);
 
             RectTransform pill = MakeSlicedBox(panelRect, "HdmiPill", 860f, -46f, 360f, 66f, UiSkinGenerator.CapsuleSprite, new Color(0.10f, 0.14f, 0.21f, 0.90f));
             _hdmiPillBg = pill.GetComponent<Image>();
@@ -380,7 +368,7 @@ namespace CineHDMI.UI
                 screenPlacement?.RecenterInFrontOfUser(savePose: true);
             }, out _);
 
-            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0  ·  All 4 Phases Active", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
+            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.1", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
 
             SelectTab(0);
             SyncFromSettings();
@@ -492,12 +480,6 @@ namespace CineHDMI.UI
                 settingsStore.NotifyChanged();
             }, out _depthBiasValueText);
 
-            MakeText(card, "OccPerfNote", 36f, -578f, 1328f, 92f,
-                "Performance note:  Off disables EnvironmentDepthManager and restores the hardware OVROverlay\n" +
-                "for maximum GPU headroom.  Hard/Soft switch to the 3D URP occluded shader so hands, controllers,\n" +
-                "and people naturally appear in front of the PlayStation screen.",
-                21, regularFont, ColTextMuted, TextAnchor.UpperLeft);
-
             return card.gameObject;
         }
 
@@ -559,7 +541,7 @@ namespace CineHDMI.UI
             }, out _ambRoomBrightValueText);
 
             // Row 4: Live 6-zone edge color swatch preview
-            MakeText(card, "AmbSwatchTitle", 36f, -526f, 640f, 34f, "LIVE EDGE ZONE COLORS (ASYNC GPU READBACK · 25 HZ)", 19, boldFont, ColTextMuted, TextAnchor.MiddleLeft);
+            MakeText(card, "AmbSwatchTitle", 36f, -526f, 640f, 34f, "LIVE EDGE COLORS", 19, boldFont, ColTextMuted, TextAnchor.MiddleLeft);
             string[] zoneLabels = { "TL", "TR", "LEFT", "RIGHT", "BL", "BR" };
             for (int i = 0; i < AmbilightSampler.ZoneCount; i++)
             {
@@ -596,28 +578,17 @@ namespace CineHDMI.UI
             _btnRes155 = MakePillButton(card, "Res155Btn", 486f, -412f, 428f, 84f, "1.55x Crisp", ColAccent, () => SetRenderScale(1.55f), out _txtRes155);
             _btnRes175 = MakePillButton(card, "Res175Btn", 936f, -412f, 428f, 84f, "1.75x Ultra", ColBtn, () => SetRenderScale(1.75f), out _txtRes175);
 
-            _btnAudio = MakePillButton(card, "AudioBtn", 36f, -522f, 428f, 92f, "Audio: ON", ColGreen, () =>
+            _btnAudio = MakePillButton(card, "AudioBtn", 36f, -536f, 648f, 96f, "Audio: ON", ColGreen, () =>
             {
                 uvcBridge?.ToggleMute();
                 RefreshDynamicLabels();
             }, out _txtAudio);
 
-            _btnTestPattern = MakePillButton(card, "TestBtn", 486f, -522f, 428f, 92f, "Test Pattern", ColBtn, () =>
+            _btnTestPattern = MakePillButton(card, "TestBtn", 716f, -536f, 648f, 96f, "Test Pattern", ColBtn, () =>
             {
                 screenPlacement?.ToggleForceTestPattern();
                 RefreshDynamicLabels();
             }, out _txtTestPattern);
-
-            MakePillButton(card, "RetryUsbBtn", 936f, -522f, 428f, 92f, "Retry USB", ColBtn, () =>
-            {
-                permissionCoordinator?.RequestMissingPermissions();
-                uvcBridge?.RetryConnection();
-                RefreshDynamicLabels();
-            }, out _);
-
-            MakeText(card, "DispHint", 36f, -632f, 1328f, 64f,
-                "Shortcuts: [Y] / Left Mid-Pinch opens Controls · [X] HUD · [B] Mute · [A] Retry USB · Grip drags screen",
-                20, regularFont, ColTextMuted, TextAnchor.UpperLeft);
 
             return card.gameObject;
         }
@@ -701,7 +672,7 @@ namespace CineHDMI.UI
         {
             if (!_built) return;
             bool live = screenPlacement != null && screenPlacement.IsShowingLiveHdmi;
-            if (_hdmiPillBg != null) _hdmiPillBg.color = live ? new Color(0.14f, 0.56f, 0.34f, 0.48f) : new Color(0.65f, 0.42f, 0.12f, 0.48f);
+            if (_hdmiPillBg != null) _hdmiPillBg.color = live ? new Color(0.42f, 0.88f, 0.56f, 0.78f) : new Color(0.98f, 0.72f, 0.42f, 0.78f);
             if (_hdmiPillDot != null) _hdmiPillDot.color = live ? new Color(0.18f, 0.96f, 0.48f, 1f) : new Color(1.0f, 0.65f, 0.15f, 1f);
             if (_hdmiPillText != null)
             {
@@ -829,14 +800,17 @@ namespace CineHDMI.UI
             txt.horizontalOverflow = HorizontalWrapMode.Overflow;
             txt.text = content;
             var shadow = go.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.42f);
+            shadow.effectColor = new Color(0.03f, 0.05f, 0.10f, 0.72f);
             shadow.effectDistance = new Vector2(0f, -2f);
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(0.03f, 0.05f, 0.10f, 0.32f);
+            outline.effectDistance = new Vector2(1.2f, -1.2f);
             return txt;
         }
 
         private Button MakePillButton(RectTransform parent, string name, float x, float y, float w, float h, string label, Color color, UnityEngine.Events.UnityAction onClick, out Text labelOut)
         {
-            RectTransform rt = MakeSlicedBox(parent, name, x, y, w, h, UiSkinGenerator.PillButtonSprite, color);
+            RectTransform rt = MakeSlicedBox(parent, name, x, y, w, h, UiSkinGenerator.CapsuleSprite, color);
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = rt.GetComponent<Image>();
             btn.transition = Selectable.Transition.None;
@@ -847,7 +821,7 @@ namespace CineHDMI.UI
 
         private Button MakeDotToggleButton(RectTransform parent, string name, float x, float y, float w, float h, string label, Color color, UnityEngine.Events.UnityAction onClick, out Text labelOut, out Image dotOut)
         {
-            RectTransform rt = MakeSlicedBox(parent, name, x, y, w, h, UiSkinGenerator.PillButtonSprite, color);
+            RectTransform rt = MakeSlicedBox(parent, name, x, y, w, h, UiSkinGenerator.CapsuleSprite, color);
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = rt.GetComponent<Image>();
             btn.transition = Selectable.Transition.None;

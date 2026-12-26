@@ -25,13 +25,12 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _BaseOpacity: 0.42
-    - _EdgeOpacity: 0.78
+    - _BaseOpacity: 0.16
+    - _EdgeOpacity: 0.72
     - _EnvironmentDepthBias: 0.06
-    - _Roughness: 0.08
+    - _Roughness: 0.06
     m_Colors:
-    - _EdgeTint: {r: 0.92, g: 0.96999997, b: 1, a: 1}
-    - _GlassTint: {r: 0.76, g: 0.88, b: 0.96, a: 1}
-    - _ScrimColor: {r: 0.079999976, g: 0.11999995, b: 0.17999998, a: 1}
+    - _EdgeTint: {r: 1, g: 1, b: 1, a: 1}
+    - _GlassTint: {r: 0.94, g: 0.96, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

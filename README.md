@@ -4,16 +4,16 @@ Standalone **Meta Quest 3 / 3S** Mixed Reality cinema app that displays a live *
 
 - **Zero-Extra-Copy 1080p60 HDMI Video + 48 kHz Audio:** Custom native Android UVC/UAC bridge (`cinehdmi-uvc-bridge.aar`, built on [`facebookexperimental/usb-video`](https://github.com/facebookexperimental/usb-video)) using Vulkan triple-buffered staging and low-latency AAudio playback.
 - **Frameless 2.0 cm Optical Glass Display:** Procedurally generated flat and curved 16:9 glass slabs with rounded corners (`1.8%` radius), polished micro-bevels, Fresnel rim reflections, and Catmull-Rom bicubic + luminance-aware CAS sharpening.
-- **Apple Liquid Glass UI Panel:** Floating 2.0 cm thick rounded glass settings panel matching the screen's optical glass profile with 4 tabs (`Screen`, `Occlusion`, `Ambilight`, `Display`).
-- **6 Hand-Tracked Control Bubbles:** Tiny Liquid Glass droplets anchored beneath the screen so you can resize, rotate, push/pull depth, move, snap to any wall, or open the menu with **just your hands** (no controllers required).
+- **Fluid Glass 2.0 cm UI Panel:** Matches the screen's crystal-clear 2 cm optical glass profile with subtle prismatic edges, translucent lavender/mint liquid-glass pills, and 4 clean tabs (`Screen`, `Occlusion`, `Ambilight`, `Display`).
+- **6 Hand-Tracked Control Bubbles:** Tiny Fluid Glass droplets anchored beneath the screen so you can resize, rotate, push/pull depth, move (auto-facing you), snap to any wall, or open the menu with **just your hands** (no controllers required).
 - **Toggleable Real-World Occlusion:** Runtime `Off` / `Hard` / `Soft` Environment Depth occlusion so hands, controllers, and people naturally appear in front of the screen — plus `Remove Hands`, `_EnvironmentDepthBias`, and MRUK wall-masking to prevent z-fighting.
 - **Philips Ambilight-Style Room Relighting:** Throttled 25 Hz `AsyncGPUReadback` 6-zone edge color sampler driving a custom pure-additive optical shader across your scanned walls, ceiling, and floor (with furniture bounding boxes excluded so nothing obstructs your room).
 - **Locked 90 FPS Performance:** Unity 6 OpenXR SRP Foveation keeps the screen center ultra-sharp (`1.75x Ultra`, `1.55x Crisp`, `1.25x Perf`) while locking `90/90` FPS with zero dropped frames.
 
 ## Quick Install (Quest 3 / 3S)
 
-1. Download **`CineHDMI-v1.0.0.apk`** from the [Releases](../../releases) page (directly in Quest Browser or on your PC).
-2. Sideload it onto your headset via SideQuest, a sideloaded file manager, or `adb install -r CineHDMI-v1.0.0.apk`.
+1. Download **`CineHDMI-v1.0.1.apk`** from the [Releases](../../releases) page (directly in Quest Browser or on your PC).
+2. Sideload it onto your headset via SideQuest, a sideloaded file manager, or `adb install -r CineHDMI-v1.0.1.apk`.
 3. **PlayStation setup:** Go to **Settings → System → HDMI** and turn **Enable HDCP** **Off**.
 4. Connect your **USB 3.0 UVC/UAC HDMI capture card** to the Quest 3 USB-C port.
 5. On first launch, allow:
@@ -31,18 +31,15 @@ Point your hand at the 6 small Liquid Glass bubbles beneath the screen — each 
 | **Resize** | Pinch + move hand **Up / Down** | Make screen larger or smaller (`0.8 m – 5.0 m`) |
 | **Rotate** | Pinch + slide hand **Left / Right** | Change viewing angle (yaw) |
 | **Depth** | Pinch + move hand **Left / Right** | Bring screen closer or further (`0.65 m – 7.5 m`) |
-| **Move** | Pinch + move hand **freely** | Reposition screen in 3D space |
+| **Move** | Pinch + move hand **freely** | Reposition screen in 3D space (automatically faces you) |
 | **Snap to Wall** | Pinch to arm, then aim at a wall & **Pinch** | Snap flush to any scanned wall |
-| **Menu** | Pinch | Open / close the Liquid Glass Settings panel |
+| **Menu** | Pinch | Open / close the Fluid Glass Settings panel |
 
-**Controller & Hand Shortcuts**
-- `Y` / Left Menu / **Left Middle-Finger Pinch (0.25 s)**: Toggle Controls Panel
-- `A`: Confirm wall snap (or retry USB/permissions)
-- `B`: Mute / unmute HDMI audio (or cancel wall snap)
-- `X`: Toggle Performance HUD
-- **Grip** (on screen): Grab and reposition screen
-- **Left Stick Click**: Toggle vertical flip (`Flip Y`)
-- **Right Stick Click**: Toggle `OVROverlay` / 3D URP presentation
+**Controller Shortcuts (minimal)**
+- **`B`** *(right controller)* or **`Y`** *(left controller)*: Toggle Controls Menu
+- **`A`**: Confirm wall snap *(only while aiming at a wall)*
+- **`B`**: Cancel wall snap *(only while aiming at a wall)*
+- **Index Trigger**: Interact with the menu, bubbles, and confirm wall snap
 
 ## Repository Layout
 
@@ -83,7 +80,7 @@ cp uvcbridge/build/outputs/aar/uvcbridge-release.aar ../../CineHDMI/Assets/Plugi
 
 ### 3. Open & Build in Unity 6
 1. Open the **`CineHDMI/`** folder in Unity Hub (`6000.0.85f2` recommended).
-2. In the top menu bar, click **`CineHDMI → Build Quest 3 APK`** (runs automated OpenXR, URP, permission, material, and scene setup, then outputs `CineHDMI/Builds/CineHDMI-v1.0.0.apk`).
+2. In the top menu bar, click **`CineHDMI → Build Quest 3 APK`** (runs automated OpenXR, URP, permission, material, and scene setup, then outputs `CineHDMI/Builds/CineHDMI-v1.0.1.apk`).
 
 ## License & Attribution
 

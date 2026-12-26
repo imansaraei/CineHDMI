@@ -197,7 +197,7 @@ namespace CineHDMI.UI
             _tooltipBg = go.AddComponent<Image>();
             _tooltipBg.sprite = UiSkinGenerator.CapsuleSprite;
             _tooltipBg.type = Image.Type.Sliced;
-            _tooltipBg.color = new Color(0.08f, 0.14f, 0.22f, 0.78f);
+            _tooltipBg.color = new Color(0.14f, 0.16f, 0.22f, 0.62f);
             _tooltipBg.raycastTarget = false;
 
             var txtGo = new GameObject("Label");
@@ -412,7 +412,23 @@ namespace CineHDMI.UI
                     Vector3 newPos = commitSave || sRoot == null
                         ? targetPos
                         : Vector3.Lerp(sRoot.position, targetPos, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
-                    screenPlacement.SetScreenPoseFromDock(newPos, _dragStartScreenRot, commitSave);
+
+                    // Auto-rotate horizontally so the screen always faces the player while moving
+                    Quaternion newRot = _dragStartScreenRot;
+                    Camera cam = Camera.main;
+                    if (cam != null)
+                    {
+                        Vector3 awayFromUser = Vector3.ProjectOnPlane(newPos - cam.transform.position, Vector3.up);
+                        if (awayFromUser.sqrMagnitude > 0.001f)
+                        {
+                            Quaternion targetRot = Quaternion.LookRotation(awayFromUser.normalized, Vector3.up);
+                            newRot = commitSave || sRoot == null
+                                ? targetRot
+                                : Quaternion.Slerp(sRoot.rotation, targetRot, 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
+                        }
+                    }
+
+                    screenPlacement.SetScreenPoseFromDock(newPos, newRot, commitSave);
                     return "Moving Screen";
                 }
                 default:

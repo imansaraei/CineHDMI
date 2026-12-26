@@ -15,10 +15,10 @@ namespace CineHDMI.Core
     /// </summary>
     public sealed class PerformanceHud : MonoBehaviour
     {
-        private static readonly Color ColCapsuleBg = new Color(0.10f, 0.16f, 0.24f, 0.52f);
-        private static readonly Color ColLiveDot = new Color(0.16f, 0.96f, 0.46f, 1.0f);
-        private static readonly Color ColStandbyDot = new Color(0.98f, 0.62f, 0.12f, 1.0f);
-        private static readonly Color ColAimDot = new Color(0.14f, 0.86f, 0.98f, 1.0f);
+        private static readonly Color ColCapsuleBg = new Color(0.95f, 0.96f, 0.99f, 0.28f);
+        private static readonly Color ColLiveDot = new Color(0.42f, 0.88f, 0.56f, 1.0f);
+        private static readonly Color ColStandbyDot = new Color(0.98f, 0.72f, 0.42f, 1.0f);
+        private static readonly Color ColAimDot = new Color(0.70f, 0.54f, 0.98f, 1.0f);
 
         [SerializeField] private Canvas hudCanvas;
         [SerializeField] private Image capsuleBackground;
@@ -64,8 +64,20 @@ namespace CineHDMI.Core
             {
                 statusDot.sprite = UiSkinGenerator.CircleKnobSprite;
             }
-            if (hudTitleText != null) hudTitleText.font = boldFont;
-            if (hudText != null) hudText.font = regularFont;
+            if (hudTitleText != null)
+            {
+                hudTitleText.font = boldFont;
+                var s1 = hudTitleText.GetComponent<Shadow>() ?? hudTitleText.gameObject.AddComponent<Shadow>();
+                s1.effectColor = new Color(0.03f, 0.05f, 0.10f, 0.72f);
+                s1.effectDistance = new Vector2(0f, -1.5f);
+            }
+            if (hudText != null)
+            {
+                hudText.font = regularFont;
+                var s2 = hudText.GetComponent<Shadow>() ?? hudText.gameObject.AddComponent<Shadow>();
+                s2.effectColor = new Color(0.03f, 0.05f, 0.10f, 0.72f);
+                s2.effectDistance = new Vector2(0f, -1.5f);
+            }
         }
 
         private void Update()
@@ -133,13 +145,13 @@ namespace CineHDMI.Core
             if (!showFull)
             {
                 if (aiming)
-                    hudText.text = "Aim at a scanned wall & pull Trigger / Pinch  ·  [B] Cancel";
+                    hudText.text = "Aim at a scanned wall & Pinch (or [A] Confirm · [B] Cancel)";
                 else if (!string.IsNullOrEmpty(notice))
                     hudText.text = notice;
                 else if (uvcBridge != null)
-                    hudText.text = $"{uvcBridge.StatusMessage}  ·  [Y] Controls";
+                    hudText.text = uvcBridge.StatusMessage;
                 else
-                    hudText.text = "[Y] or Left Mid-Pinch for Controls";
+                    hudText.text = "";
                 return;
             }
 
@@ -164,7 +176,7 @@ namespace CineHDMI.Core
             }
             else
             {
-                _sb.Append($"{renderMode}  ·  {screenPlacement.ScreenWidthMeters:F2}m {snapState}{lockState}  ·  {screenPlacement.MrukStatus}  ·  [Y] / Left Mid-Pinch: Controls");
+                _sb.Append($"{renderMode}  ·  {screenPlacement.ScreenWidthMeters:F2}m {snapState}{lockState}  ·  {screenPlacement.MrukStatus}");
             }
             hudText.text = _sb.ToString();
         }

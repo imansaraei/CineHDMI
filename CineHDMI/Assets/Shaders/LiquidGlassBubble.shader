@@ -2,9 +2,10 @@ Shader "CineHDMI/LiquidGlassBubble"
 {
     Properties
     {
-        _GlassTint ("Optical Glass Tint", Color) = (0.76, 0.88, 0.96, 1.0)
-        _EdgeTint ("Polished Edge Glint", Color) = (0.92, 0.97, 1.0, 1.0)
-        _ActiveColor ("Active Cyan Tint", Color) = (0.26, 0.84, 1.0, 1.0)
+        _GlassTint ("Clear Glass Tint", Color) = (0.94, 0.96, 1.0, 1.0)
+        _EdgeTint ("Polished Edge Glint", Color) = (1.0, 1.0, 1.0, 1.0)
+        _HoverColor ("Hover Lavender Tint", Color) = (0.72, 0.56, 0.98, 1.0)
+        _ActiveColor ("Active Mint Tint", Color) = (0.44, 0.88, 0.58, 1.0)
         _HoverAmount ("Hover Amount", Range(0.0, 1.0)) = 0.0
         _ActiveAmount ("Active Amount", Range(0.0, 1.0)) = 0.0
         _EnvironmentDepthBias ("Environment Depth Bias", Range(0.0, 0.25)) = 0.06
@@ -21,7 +22,7 @@ Shader "CineHDMI/LiquidGlassBubble"
 
         Pass
         {
-            Name "LiquidGlassBubbleForward"
+            Name "FluidGlassBubbleForward"
             Tags { "LightMode"="UniversalForward" }
 
             HLSLPROGRAM
@@ -36,6 +37,7 @@ Shader "CineHDMI/LiquidGlassBubble"
             CBUFFER_START(UnityPerMaterial)
                 half4 _GlassTint;
                 half4 _EdgeTint;
+                half4 _HoverColor;
                 half4 _ActiveColor;
                 float _EnvironmentDepthBias;
             CBUFFER_END
@@ -89,29 +91,32 @@ Shader "CineHDMI/LiquidGlassBubble"
                 half3 V = normalize(GetWorldSpaceViewDir(input.positionWS));
                 half ndv = saturate(dot(N, V));
 
-                // Luminous Fresnel meniscus rim around a clear liquid-glass center
-                half fresnel = pow(1.0h - ndv, 2.2h);
-                half rimTight = pow(1.0h - ndv, 5.0h);
+                // Crystal-clear Fluid Glass meniscus + delicate outer contour
+                half fresnel = pow(1.0h - ndv, 2.1h);
+                half outerEdge = smoothstep(0.32h, 0.0h, ndv);
+                half lowerPool = smoothstep(0.25h, -0.85h, N.y);
 
-                // Dual studio droplet highlights (crisp top-left drop + soft lower bounce)
-                half3 L1 = normalize(half3(-0.38h, 0.78h, -0.50h));
-                half3 L2 = normalize(half3(0.46h, -0.55h, -0.70h));
-                half spec1 = pow(saturate(dot(N, normalize(L1 + V))), 96.0h) * 1.15h;
-                half spec2 = pow(saturate(dot(N, normalize(L2 + V))), 28.0h) * 0.30h;
+                // Crisp top-left Fluid Glass crescent highlight + soft lower caustic bounce
+                half3 L1 = normalize(half3(-0.34h, 0.82h, -0.46h));
+                half3 L2 = normalize(half3(0.42h, -0.62h, -0.66h));
+                half spec1 = pow(saturate(dot(N, normalize(L1 + V))), 110.0h) * 1.35h;
+                half spec2 = pow(saturate(dot(N, normalize(L2 + V))), 24.0h) * 0.42h;
 
-                half3 tint = lerp(_GlassTint.rgb, _ActiveColor.rgb, active * 0.85h);
-                half3 coreTint = lerp(half3(0.08h, 0.14h, 0.22h), tint, saturate(0.28h + hover * 0.28h + active * 0.45h));
+                half tintStrength = saturate(hover * 0.82h + active * 0.90h);
+                half3 stateColor = lerp(_HoverColor.rgb, _ActiveColor.rgb, active);
+                half3 bodyTint = lerp(_GlassTint.rgb, stateColor, tintStrength * lerp(0.55h, 1.0h, lowerPool));
 
-                half baseAlpha = lerp(0.24h, 0.44h, saturate(hover * 0.65h + active * 0.85h));
-                half rimAlpha = lerp(0.76h, 0.94h, saturate(hover * 0.5h + active * 0.7h));
-                half alpha = saturate(lerp(baseAlpha, rimAlpha, fresnel) + (spec1 + spec2) * 0.45h);
+                half baseAlpha = lerp(0.14h, 0.42h, tintStrength * lerp(0.45h, 1.0h, lowerPool));
+                half rimAlpha = lerp(0.70h, 0.92h, tintStrength * 0.65h);
+                half alpha = saturate(lerp(baseAlpha, rimAlpha, fresnel) + (spec1 + spec2) * 0.42h);
 
-                half3 edgeColor = lerp(_EdgeTint.rgb, _ActiveColor.rgb, active * 0.55h);
-                half3 rgb = lerp(coreTint, edgeColor, saturate(fresnel * 0.78h + rimTight * 0.35h)) * alpha
-                          + _EdgeTint.rgb * (spec1 * 0.85h + spec2 * 0.25h)
-                          + _ActiveColor.rgb * (active * 0.16h + hover * 0.08h) * fresnel;
+                half3 rimTint = lerp(_EdgeTint.rgb, stateColor, tintStrength * 0.35h);
+                half3 contourRgb = half3(0.24h, 0.27h, 0.35h);
+                half3 rgb = lerp(bodyTint, rimTint, saturate(fresnel * 0.82h)) * alpha
+                          + contourRgb * (outerEdge * 0.16h)
+                          + _EdgeTint.rgb * (spec1 * 0.92h + spec2 * 0.32h);
 
-                half4 finalColor = half4(rgb, alpha);
+                half4 finalColor = half4(rgb, saturate(alpha + outerEdge * 0.14h));
                 META_DEPTH_OCCLUDE_OUTPUT_PREMULTIPLY(input, finalColor, _EnvironmentDepthBias);
                 if (finalColor.a <= 0.004h) discard;
                 return finalColor;
