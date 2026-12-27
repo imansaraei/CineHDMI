@@ -12,8 +12,8 @@ Standalone **Meta Quest 3 / 3S** Mixed Reality cinema app that displays a live *
 
 ## Quick Install (Quest 3 / 3S)
 
-1. Download **`CineHDMI-v1.0.4.apk`** from the [Releases](../../releases) page (directly in Quest Browser or on your PC).
-2. Sideload it onto your headset via SideQuest, a sideloaded file manager, or `adb install -r CineHDMI-v1.0.4.apk`.
+1. Download **`CineHDMI-v1.0.5.apk`** from the [Releases](../../releases) page (directly in Quest Browser or on your PC).
+2. Sideload it onto your headset via SideQuest, a sideloaded file manager, or `adb install -r CineHDMI-v1.0.5.apk`.
 3. **PlayStation setup:** Go to **Settings → System → HDMI** and turn **Enable HDCP** **Off**.
 4. Connect your **USB 3.0 UVC/UAC HDMI capture card** to the Quest 3 USB-C port.
 5. On first launch, allow:
@@ -82,7 +82,7 @@ cp uvcbridge/build/outputs/aar/uvcbridge-release.aar ../../CineHDMI/Assets/Plugi
 
 ### 3. Open & Build in Unity 6
 1. Open the **`CineHDMI/`** folder in Unity Hub (`6000.0.85f2` recommended).
-2. In the top menu bar, click **`CineHDMI → Build Quest 3 APK`** (runs automated OpenXR, URP, permission, material, and scene setup, then outputs `CineHDMI/Builds/CineHDMI-v1.0.4.apk`).
+2. In the top menu bar, click **`CineHDMI → Build Quest 3 APK`** (runs automated OpenXR, URP, permission, material, and scene setup, then outputs `CineHDMI/Builds/CineHDMI-v1.0.5.apk`).
 
 ## License & Attribution
 

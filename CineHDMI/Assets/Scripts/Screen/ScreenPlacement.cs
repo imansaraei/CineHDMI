@@ -459,7 +459,7 @@ namespace CineHDMI.Screen
             }
 
             // While wall-snap aim mode is active: [B] cancels, [A] (controller) or Pinch/Trigger confirms
-            if (OVRInput.GetDown(OVRInput.Button.Two))
+            if (OVRInput.GetDown(OVRInput.RawButton.B))
             {
                 CancelWallSnapMode();
                 ShowNotice("Wall snap canceled");
@@ -469,7 +469,7 @@ namespace CineHDMI.Screen
             UpdateWallSnapAim();
 
             bool isHand = xrUiPointer != null && xrUiPointer.ActiveIsHand;
-            if (!panelBlocking && Time.unscaledTime >= _wallSnapArmTime && !isHand && OVRInput.GetDown(OVRInput.Button.One))
+            if (!panelBlocking && Time.unscaledTime >= _wallSnapArmTime && !isHand && OVRInput.GetDown(OVRInput.RawButton.A))
             {
                 if (_hasWallHit) ConfirmWallSnap();
                 else ShowNotice("Point at a scanned wall first");

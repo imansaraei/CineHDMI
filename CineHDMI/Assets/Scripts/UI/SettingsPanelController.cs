@@ -235,13 +235,15 @@ namespace CineHDMI.UI
             if (Time.unscaledTime < _nextAllowedToggleTime) return;
 
             OVRInput.Controller active = OVRInput.GetActiveController();
-            bool hasController = (active & (OVRInput.Controller.RTouch | OVRInput.Controller.LTouch | OVRInput.Controller.Touch)) != 0;
+            bool hasController = (active & (OVRInput.Controller.RTouch | OVRInput.Controller.LTouch | OVRInput.Controller.Touch)) != 0 ||
+                                 OVRInput.GetActiveControllerForHand(OVRInput.Handedness.RightHanded) == OVRInput.Controller.RTouch ||
+                                 OVRInput.GetActiveControllerForHand(OVRInput.Handedness.LeftHanded) == OVRInput.Controller.LTouch;
             if (hasController)
             {
                 bool wallSnapActive = screenPlacement != null && screenPlacement.IsWallSnapModeActive;
-                // Right controller [B] or Left controller [Y] toggles menu (when not canceling wall snap with [B])
-                bool toggleB = !wallSnapActive && OVRInput.GetDown(OVRInput.Button.Two);
-                bool toggleY = OVRInput.GetDown(OVRInput.Button.Four);
+                // RawButton ensures [B] and [Y] work reliably even when only a single controller is active
+                bool toggleB = !wallSnapActive && OVRInput.GetDown(OVRInput.RawButton.B);
+                bool toggleY = OVRInput.GetDown(OVRInput.RawButton.Y);
                 if (toggleB || toggleY)
                 {
                     TogglePanel();
@@ -450,7 +452,7 @@ namespace CineHDMI.UI
                 screenPlacement?.RecenterInFrontOfUser(savePose: true);
             }, out _);
 
-            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.4", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
+            MakeText(footCard, "RoadmapText", 640f, -14f, 730f, 72f, "CineHDMI v1.0.5", 22, regularFont, ColTextMuted, TextAnchor.MiddleRight);
 
             SelectTab(0);
             SyncFromSettings();
